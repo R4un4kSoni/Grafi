@@ -9,31 +9,32 @@
   // State
   // -----------------------------
   const state = {
-    mode: 'generate', // 'generate' | 'compare'
+    mode: 'generate',
     primary: { name: '', headers: [], rows: [] },
     secondary: { name: '', headers: [], rows: [] },
     chart: null,
     compareChart: null,
+    sampleSingle: null,
+    sampleCompare: null,
   };
 
   // -----------------------------
   // Elements
   // -----------------------------
+  const navbar = document.getElementById('navbar');
+  const navToggle = document.getElementById('navToggle');
+  const navMenu = document.getElementById('navMenu');
+
   const csvInput = document.getElementById('csvInput');
   const csvInputB = document.getElementById('csvInputB');
-  const primaryFileName = document.getElementById('primaryFileName');
-  const primaryFileMeta = document.getElementById('primaryFileMeta');
-  const primaryFileDot = document.getElementById('primaryFileDot');
-  const stepStatus = document.getElementById('stepStatus');
-  const stepStatusText = document.getElementById('stepStatusText');
 
-  const actionGenerate = document.getElementById('actionGenerate');
-  const actionCompare = document.getElementById('actionCompare');
-  const workspaceGenerate = document.getElementById('workspace-generate');
-  const workspaceCompare = document.getElementById('workspace-compare');
+  const workspaceStatusDot = document.getElementById('workspaceStatusDot');
+  const workspaceStatusText = document.getElementById('workspaceStatusText');
 
-  const backToActionsFromGenerate = document.getElementById('backToActionsFromGenerate');
-  const backToActionsFromCompare = document.getElementById('backToActionsFromCompare');
+  const modeGenerateBtn = document.getElementById('modeGenerateBtn');
+  const modeCompareBtn = document.getElementById('modeCompareBtn');
+  const generatePanel = document.getElementById('generatePanel');
+  const comparePanel = document.getElementById('comparePanel');
 
   // Generate workspace
   const genFileBadge = document.getElementById('genFileBadge');
@@ -75,12 +76,17 @@
   const summaryRowsA = document.getElementById('summaryRowsA');
   const summaryRowsB = document.getElementById('summaryRowsB');
   const summaryMatched = document.getElementById('summaryMatched');
-  const swapCompareBtn = document.getElementById('swapCompareBtn');
+  const loadSampleCompareBtn = document.getElementById('loadSampleCompareBtn');
+
+  const downloadSampleCsvBtn = document.getElementById('downloadSampleCsvBtn');
+  const tryGrafiNowBtn = document.getElementById('tryGrafiNowBtn');
+  const navTryBtn = document.getElementById('navTryBtn');
 
   // -----------------------------
   // Helpers
   // -----------------------------
   function setStatus(el, message, type) {
+    if (!el) return;
     el.textContent = message || '';
     el.className = 'status-message' + (type ? ' ' + type : '');
   }
@@ -128,12 +134,8 @@
 
       if (inQuotes) {
         if (char === '"') {
-          if (next === '"') {
-            field += '"';
-            i++;
-          } else {
-            inQuotes = false;
-          }
+          if (next === '"') { field += '"'; i++; }
+          else inQuotes = false;
         } else {
           field += char;
         }
@@ -166,10 +168,7 @@
     if (!s) return null;
 
     let negative = false;
-    if (/^\(.*\)$/.test(s)) {
-      negative = true;
-      s = s.slice(1, -1).trim();
-    }
+    if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1).trim(); }
 
     const isPercent = s.endsWith('%');
     if (isPercent) s = s.slice(0, -1).trim();
@@ -234,18 +233,15 @@
     else selectEl.value = '';
   }
 
-  function hasPrimary() {
-    return state.primary.rows.length > 0 && state.primary.headers.length > 0;
-  }
-
-  function hasSecondary() {
-    return state.secondary.rows.length > 0 && state.secondary.headers.length > 0;
-  }
+  function hasPrimary() { return state.primary.rows.length > 0 && state.primary.headers.length > 0; }
+  function hasSecondary() { return state.secondary.rows.length > 0 && state.secondary.headers.length > 0; }
 
   function scrollToSection(id) {
     const el = document.getElementById(id);
     if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const navH = navbar ? navbar.offsetHeight : 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - navH - 16;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }
 
   // -----------------------------
@@ -264,9 +260,7 @@
       const hasValue = rawRow.some((cell) => String(cell || '').trim() !== '');
       if (!hasValue) continue;
       const obj = {};
-      headers.forEach((header, idx) => {
-        obj[header] = rawRow[idx] !== undefined ? String(rawRow[idx]).trim() : '';
-      });
+      headers.forEach((header, idx) => { obj[header] = rawRow[idx] !== undefined ? String(rawRow[idx]).trim() : ''; });
       rows.push(obj);
     }
 
@@ -275,36 +269,20 @@
 
     const MAX_ROWS = 5000;
     const trimmedRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS) : rows;
-    return {
-      name: fileName,
-      headers,
-      rows: trimmedRows,
-      totalRows: rows.length,
-      trimmed: rows.length > MAX_ROWS,
-    };
+    return { name: fileName, headers, rows: trimmedRows, totalRows: rows.length, trimmed: rows.length > MAX_ROWS };
   }
 
   function readFile(file, onSuccess, onError) {
     if (!file) return;
     const name = file.name || 'uploaded.csv';
     const isCsv = /\.csv$/i.test(name) || file.type === 'text/csv' || file.type === 'application/vnd.ms-excel';
-    if (!isCsv) {
-      onError(new Error('Please upload a valid .csv file.'));
-      return;
-    }
+    if (!isCsv) { onError(new Error('Please upload a valid .csv file.')); return; }
     const maxSize = 10 * 1024 * 1024;
-    if (file.size > maxSize) {
-      onError(new Error('This file is too large for the frontend demo (max 10 MB).'));
-      return;
-    }
+    if (file.size > maxSize) { onError(new Error('This file is too large for the frontend demo (max 10 MB).')); return; }
     const reader = new FileReader();
     reader.onload = (e) => {
-      try {
-        const parsed = parseFileText(String(e.target.result || ''), name);
-        onSuccess(parsed, file);
-      } catch (err) {
-        onError(err);
-      }
+      try { onSuccess(parseFileText(String(e.target.result || ''), name), file); }
+      catch (err) { onError(err); }
     };
     reader.onerror = () => onError(new Error('Could not read the file. Please try again.'));
     reader.readAsText(file);
@@ -315,36 +293,25 @@
   // -----------------------------
   function updatePrimaryUI(fileSizeText) {
     if (hasPrimary()) {
-      primaryFileName.textContent = state.primary.name;
-      primaryFileDot.classList.add('active');
-      primaryFileMeta.textContent = `${state.primary.name}${fileSizeText ? ' (' + fileSizeText + ')' : ''} loaded. Choose what to do next.`;
-
-      stepStatus.classList.add('ready');
-      stepStatusText.textContent = 'CSV loaded — pick an option';
-
+      workspaceStatusDot.classList.add('active');
+      workspaceStatusText.textContent = `${state.primary.name} loaded`;
       genFileBadge.textContent = state.primary.name;
       genFileBadge.classList.add('active');
-      genFileMeta.innerHTML = `<strong>${escapeHtml(state.primary.name)}</strong> · ${state.primary.rows.length} rows · ${state.primary.headers.length} columns`;
-
+      genFileMeta.innerHTML = `<strong>${escapeHtml(state.primary.name)}</strong>${fileSizeText ? ' (' + escapeHtml(fileSizeText) + ')' : ''} · ${state.primary.rows.length} rows · ${state.primary.headers.length} columns`;
       compareFileABadge.textContent = state.primary.name;
       compareFileABadge.classList.add('active');
       compareFileAName.textContent = state.primary.name;
       compareFileAMeta.textContent = `${state.primary.rows.length} rows · ${state.primary.headers.length} columns`;
     } else {
-      primaryFileName.textContent = 'No file selected';
-      primaryFileDot.classList.remove('active');
-      primaryFileMeta.textContent = 'Upload a .csv file to get started. Your data stays in your browser.';
-      stepStatus.classList.remove('ready');
-      stepStatusText.textContent = 'Waiting for a CSV file';
-
+      workspaceStatusDot.classList.remove('active');
+      workspaceStatusText.textContent = 'No CSV uploaded yet';
       genFileBadge.textContent = 'No file';
       genFileBadge.classList.remove('active');
-      genFileMeta.textContent = 'Upload a CSV file in the bar above to begin.';
-
+      genFileMeta.innerHTML = 'Upload a CSV file using the <strong>Upload CSV</strong> button in the navbar.';
       compareFileABadge.textContent = 'No file';
       compareFileABadge.classList.remove('active');
-      compareFileAName.textContent = 'Upload a CSV in the top bar first.';
-      compareFileAMeta.textContent = 'This is the file you added above.';
+      compareFileAName.textContent = 'Upload a CSV using the navbar button first.';
+      compareFileAMeta.textContent = 'This is your main file.';
     }
 
     rowCountChip.textContent = `${state.primary.rows.length} row${state.primary.rows.length === 1 ? '' : 's'}`;
@@ -367,19 +334,15 @@
     summaryRowsB.textContent = String(state.secondary.rows.length || 0);
   }
 
-  function setMode(mode, options) {
+  function setMode(mode) {
     state.mode = mode;
     const isGenerate = mode === 'generate';
-    workspaceGenerate.hidden = !isGenerate;
-    workspaceCompare.hidden = isGenerate;
-    actionGenerate.classList.toggle('selected', isGenerate);
-    actionCompare.classList.toggle('selected', !isGenerate);
-    actionGenerate.setAttribute('aria-pressed', String(isGenerate));
-    actionCompare.setAttribute('aria-pressed', String(!isGenerate));
-
-    if (options && options.scroll) {
-      scrollToSection(isGenerate ? 'workspace-generate' : 'workspace-compare');
-    }
+    generatePanel.hidden = !isGenerate;
+    comparePanel.hidden = isGenerate;
+    modeGenerateBtn.classList.toggle('active', isGenerate);
+    modeCompareBtn.classList.toggle('active', !isGenerate);
+    modeGenerateBtn.setAttribute('aria-selected', String(isGenerate));
+    modeCompareBtn.setAttribute('aria-selected', String(!isGenerate));
   }
 
   // -----------------------------
@@ -396,18 +359,13 @@
     }
     const previewRows = rows.slice(0, 12);
     tableHead.innerHTML = '<tr>' + headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr>';
-    tableBody.innerHTML = previewRows.map((row) => {
-      return '<tr>' + headers.map((h) => '<td>' + escapeHtml(row[h] ?? '') + '</td>').join('') + '</tr>';
-    }).join('');
+    tableBody.innerHTML = previewRows.map((row) => '<tr>' + headers.map((h) => '<td>' + escapeHtml(row[h] ?? '') + '</td>').join('') + '</tr>').join('');
     dataTable.classList.add('active');
     tableEmpty.style.display = 'none';
     previewSub.textContent = `Showing ${previewRows.length} of ${rows.length} row${rows.length === 1 ? '' : 's'}`;
   }
 
-  function destroyChart() {
-    if (state.chart) { state.chart.destroy(); state.chart = null; }
-  }
-
+  function destroyChart() { if (state.chart) { state.chart.destroy(); state.chart = null; } }
   function showChart() { chartEmpty.style.display = 'none'; chartWrap.classList.add('active'); }
   function hideChart() { chartEmpty.style.display = 'flex'; chartWrap.classList.remove('active'); }
 
@@ -440,8 +398,8 @@
 
   function renderGenerateChart() {
     if (!hasPrimary()) {
-      setStatus(statusMessage, 'Upload a CSV file first using the bar above.', 'error');
-      scrollToSection('upload-bar');
+      setStatus(statusMessage, 'Upload a CSV file first using the "Upload CSV" button.', 'error');
+      scrollToSection('workspace');
       return;
     }
 
@@ -509,33 +467,13 @@
           legend: {
             display: true,
             position: isDoughnut ? 'bottom' : 'top',
-            labels: {
-              color: '#dbeae7',
-              boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16,
-              font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' }
-            }
+            labels: { color: '#dbeae7', boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16, font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' } }
           },
-          tooltip: {
-            backgroundColor: 'rgba(14, 28, 29, 0.96)',
-            titleColor: '#f1f7f6',
-            bodyColor: '#d6e7e3',
-            borderColor: 'rgba(255,255,255,0.12)',
-            borderWidth: 1,
-            padding: 10
-          }
+          tooltip: { backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, padding: 10 }
         },
         scales: isDoughnut ? {} : {
-          x: {
-            ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.06)', drawBorder: false },
-            border: { display: false }
-          },
-          y: {
-            ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false },
-            border: { display: false },
-            beginAtZero: type === 'bar' || isArea
-          }
+          x: { ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.06)', drawBorder: false }, border: { display: false } },
+          y: { ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false }, border: { display: false }, beginAtZero: type === 'bar' || isArea }
         }
       }
     });
@@ -547,11 +485,9 @@
   }
 
   // -----------------------------
-  // Compare
+  // Compare chart
   // -----------------------------
-  function destroyCompareChart() {
-    if (state.compareChart) { state.compareChart.destroy(); state.compareChart = null; }
-  }
+  function destroyCompareChart() { if (state.compareChart) { state.compareChart.destroy(); state.compareChart = null; } }
   function showCompareChart() { compareChartEmpty.style.display = 'none'; compareChartWrap.classList.add('active'); }
   function hideCompareChart() { compareChartEmpty.style.display = 'flex'; compareChartWrap.classList.remove('active'); }
 
@@ -623,7 +559,6 @@
       entry.sum += num;
       entry.count += 1;
     });
-    // Use average when duplicate keys exist
     const out = new Map();
     map.forEach((v, k) => out.set(k, v.sum / v.count));
     return out;
@@ -631,8 +566,8 @@
 
   function renderCompareChart() {
     if (!hasPrimary()) {
-      setStatus(compareStatusMessage, 'Upload File A in the top bar first.', 'error');
-      scrollToSection('upload-bar');
+      setStatus(compareStatusMessage, 'Upload File A using the "Upload CSV" button first.', 'error');
+      scrollToSection('workspace');
       return;
     }
     if (!hasSecondary()) {
@@ -648,7 +583,6 @@
     const mapA = aggregateByKey(state.primary.rows, key, valueKey);
     const mapB = aggregateByKey(state.secondary.rows, key, valueKey);
 
-    // Keep order based on File A, then append keys only in File B
     const labels = [];
     const seen = new Set();
     state.primary.rows.forEach((row) => {
@@ -706,36 +640,12 @@
         animation: { duration: 450 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            labels: {
-              color: '#dbeae7',
-              boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16,
-              font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(14, 28, 29, 0.96)',
-            titleColor: '#f1f7f6',
-            bodyColor: '#d6e7e3',
-            borderColor: 'rgba(255,255,255,0.12)',
-            borderWidth: 1,
-            padding: 10
-          }
+          legend: { display: true, position: 'top', labels: { color: '#dbeae7', boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16, font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' } } },
+          tooltip: { backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, padding: 10 }
         },
         scales: {
-          x: {
-            ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false },
-            border: { display: false }
-          },
-          y: {
-            ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false },
-            border: { display: false },
-            beginAtZero: true
-          }
+          x: { ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false }, border: { display: false } },
+          y: { ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false }, border: { display: false }, beginAtZero: true }
         }
       }
     });
@@ -745,6 +655,131 @@
     summaryMatched.textContent = String(matched);
     compareRowCountChip.textContent = `${matched} matched key${matched === 1 ? '' : 's'}`;
     setStatus(compareStatusMessage, `Comparison ready. Matched ${matched} key${matched === 1 ? '' : 's'} across both files.`, 'success');
+  }
+
+  // -----------------------------
+  // Sample charts (landing)
+  // -----------------------------
+  function renderSampleCharts() {
+    if (!window.Chart) return;
+
+    const singleEl = document.getElementById('sampleChartSingle');
+    const compareEl = document.getElementById('sampleChartCompare');
+
+    const commonOpts = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          display: true,
+          position: 'top',
+          labels: {
+            color: '#dbeae7',
+            boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 14,
+            font: { family: "'DM Sans', sans-serif", size: 12, weight: '500' }
+          }
+        },
+        tooltip: { enabled: true, backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1 }
+      },
+      scales: {
+        x: { ticks: { color: '#b9c9c5', font: { family: "'DM Sans', sans-serif", size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false }, border: { display: false } },
+        y: { ticks: { color: '#b9c9c5', font: { family: "'DM Sans', sans-serif", size: 11 } }, grid: { color: 'rgba(255,255,255,0.07)', drawBorder: false }, border: { display: false }, beginAtZero: true }
+      }
+    };
+
+    if (singleEl) {
+      state.sampleSingle = new Chart(singleEl.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
+          datasets: [{
+            label: 'Revenue',
+            data: [12000, 15000, 18000, 16000, 21000, 24000, 28000],
+            borderColor: 'rgba(139, 231, 202, 0.95)',
+            backgroundColor: 'rgba(139, 231, 202, 0.18)',
+            borderWidth: 2.5,
+            pointRadius: 2.5,
+            pointHoverRadius: 4,
+            pointBackgroundColor: '#a3f3de',
+            tension: 0.35,
+            fill: true
+          }]
+        },
+        options: commonOpts
+      });
+    }
+
+    if (compareEl) {
+      state.sampleCompare = new Chart(compareEl.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+          datasets: [
+            {
+              label: 'Product A',
+              data: [120, 150, 170, 140, 210, 240],
+              backgroundColor: 'rgba(139, 231, 202, 0.62)',
+              borderColor: 'rgba(139, 231, 202, 0.95)',
+              borderWidth: 1.5,
+              borderRadius: 7,
+              maxBarThickness: 42
+            },
+            {
+              label: 'Product B',
+              data: [100, 130, 160, 170, 190, 220],
+              backgroundColor: 'rgba(240, 201, 173, 0.58)',
+              borderColor: 'rgba(240, 201, 173, 0.95)',
+              borderWidth: 1.5,
+              borderRadius: 7,
+              maxBarThickness: 42
+            }
+          ]
+        },
+        options: commonOpts
+      });
+    }
+  }
+
+  async function downloadSampleCSV() {
+    const url = 'https://raw.githubusercontent.com/plotly/datasets/master/2014_apple_stock.csv';
+    const btn = downloadSampleCsvBtn;
+    const original = btn ? btn.innerHTML : '';
+
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>Downloading...</span>';
+      }
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      const objectUrl = URL.createObjectURL(blob);
+      a.href = objectUrl;
+      a.download = 'sample-apple-stock.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      if (btn) btn.innerHTML = '<span>Downloaded!</span>';
+      setTimeout(() => {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = original;
+        }
+      }, 1400);
+    } catch (err) {
+      // Fallback: open source in a new tab
+      window.open(url, '_blank', 'noopener');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = original;
+      }
+    }
   }
 
   // -----------------------------
@@ -761,23 +796,23 @@
         hideChart();
         chartTitle.textContent = 'Ready to visualize';
 
-        // Auto-render if possible
         if (hasPrimary() && xAxisEl.value && yAxisEl.value) {
           renderGenerateChart();
         } else {
           setStatus(statusMessage, 'File loaded. Choose columns to render a graph.', 'success');
         }
 
-        // Refresh compare controls
         configureCompareControls();
+        scrollToSection('workspace');
+        setMode('generate');
 
-        // Guide user to next step
-        scrollToSection('actions');
         if (parsed.trimmed) {
-          setStatus(statusMessage, `File loaded (showing first 5000 rows for performance).`, 'success');
+          setStatus(statusMessage, 'File loaded (showing first 5000 rows for performance).', 'success');
         }
       },
       (err) => {
+        setMode('generate');
+        scrollToSection('workspace');
         setStatus(statusMessage, err.message || 'Could not load the CSV file.', 'error');
       }
     );
@@ -790,11 +825,9 @@
         state.secondary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows };
         updateSecondaryUI();
         configureCompareControls();
-        if (parsed.trimmed) {
-          setStatus(compareStatusMessage, `Second file loaded (showing first 5000 rows). Choose columns and compare.`, 'success');
-        } else {
-          setStatus(compareStatusMessage, `Second file loaded (${formatFileSize(originalFile.size)}). Ready to compare.`, 'success');
-        }
+        setStatus(compareStatusMessage, parsed.trimmed
+          ? 'Second file loaded (showing first 5000 rows). Choose columns and compare.'
+          : `Second file loaded (${formatFileSize(originalFile.size)}). Ready to compare.`, 'success');
       },
       (err) => {
         setStatus(compareStatusMessage, err.message || 'Could not load the second CSV file.', 'error');
@@ -848,77 +881,134 @@ Jun,26000,13200,240
     setMode('generate');
   }
 
-  // Primary upload
-  csvInput.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) handlePrimaryFile(file);
-  });
+  function bindEvents() {
+    const heroTitle = document.getElementById('heroTitle');
+    const heroCenter = document.querySelector('.hero-center');
+    const heroSection = document.querySelector('.hero');
 
-  // Secondary upload
-  csvInputB.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) handleSecondaryFile(file);
-  });
+    // Reveal hero title from bottom (RIKO-style)
+    const revealHeroTitle = () => {
+      if (!heroTitle) return;
+      // Trigger after a tick so the transition plays
+      requestAnimationFrame(() => {
+        heroTitle.classList.add('is-visible');
+      });
+    };
 
-  // Actions
-  actionGenerate.addEventListener('click', () => {
-    setMode('generate', { scroll: true });
-    if (!hasPrimary()) {
-      setStatus(statusMessage, 'Upload a CSV file first using the bar above.', 'error');
+    // Navbar scroll / mobile + hero scroll animation
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      if (navbar) navbar.classList.toggle('scrolled', y > 10);
+
+      // Scroll animation for hero text/content
+      if (heroSection && heroCenter) {
+        const h = heroSection.offsetHeight || 1;
+        const progress = Math.min(Math.max(y / (h * 0.55), 0), 1);
+        const move = progress * 60;
+        const fade = 1 - progress * 0.45;
+        const scale = 1 - progress * 0.04;
+        heroCenter.style.transform = `translate3d(0, ${move}px, 0) scale(${scale})`;
+        heroCenter.style.opacity = String(fade);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    revealHeroTitle();
+
+    if (navToggle && navMenu) {
+      navToggle.addEventListener('click', () => {
+        const isOpen = navMenu.classList.toggle('open');
+        navToggle.classList.toggle('active', isOpen);
+        navToggle.setAttribute('aria-expanded', String(isOpen));
+        document.body.classList.toggle('nav-open', isOpen);
+      });
+
+      navMenu.querySelectorAll('a[href^="#"]').forEach((link) => {
+        link.addEventListener('click', () => {
+          navMenu.classList.remove('open');
+          navToggle.classList.remove('active');
+          navToggle.setAttribute('aria-expanded', 'false');
+          document.body.classList.remove('nav-open');
+        });
+      });
     }
-  });
 
-  actionCompare.addEventListener('click', () => {
-    setMode('compare', { scroll: true });
-    configureCompareControls();
-    if (!hasPrimary()) {
-      setStatus(compareStatusMessage, 'Upload File A in the top bar first, then add a second CSV.', 'error');
-    }
-  });
-
-  backToActionsFromGenerate.addEventListener('click', () => scrollToSection('actions'));
-  backToActionsFromCompare.addEventListener('click', () => scrollToSection('actions'));
-
-  // Generate controls
-  renderBtn.addEventListener('click', renderGenerateChart);
-  resetBtn.addEventListener('click', resetAll);
-
-  [chartTypeEl, xAxisEl, yAxisEl].forEach((el) => {
-    el.addEventListener('change', () => {
-      if (hasPrimary() && xAxisEl.value && yAxisEl.value) renderGenerateChart();
+    // File inputs
+    csvInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handlePrimaryFile(file);
     });
-  });
 
-  // Compare controls
-  renderCompareBtn.addEventListener('click', renderCompareChart);
-  compareKeyEl.addEventListener('change', () => {
-    // if value equals key, try to pick another
-    if (compareValueEl.value === compareKeyEl.value) {
-      const options = Array.from(compareValueEl.options).map(o => o.value).filter(Boolean);
-      const alt = options.find(v => v !== compareKeyEl.value);
-      if (alt) compareValueEl.value = alt;
-    }
-  });
-  swapCompareBtn.addEventListener('click', () => {
-    loadSampleSecondary();
-    if (hasPrimary() && hasSecondary()) {
-      // auto-compare when possible
-      const key = compareKeyEl.value;
-      const val = compareValueEl.value;
-      if (key && val) renderCompareChart();
-    }
-  });
+    csvInputB.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleSecondaryFile(file);
+    });
 
-  // Make hero CTA focus the upload input
-  const heroUploadCta = document.getElementById('heroUploadCta');
-  heroUploadCta.addEventListener('click', (e) => {
-    // Let anchor scroll happen, then open picker shortly after for convenience
-    setTimeout(() => {
-      // Don't force open if user just wanted to scroll; but it's a nice touch.
-      // We'll only open if no file is selected.
-      if (!hasPrimary()) csvInput.click();
-    }, 350);
-  });
+    // Mode switch
+    modeGenerateBtn.addEventListener('click', () => setMode('generate'));
+    modeCompareBtn.addEventListener('click', () => {
+      setMode('compare');
+      configureCompareControls();
+      if (!hasPrimary()) setStatus(compareStatusMessage, 'Upload File A using the "Upload CSV" button first, then add a second CSV.', 'error');
+    });
+
+    // Generate controls
+    renderBtn.addEventListener('click', renderGenerateChart);
+    resetBtn.addEventListener('click', resetAll);
+    [chartTypeEl, xAxisEl, yAxisEl].forEach((el) => {
+      el.addEventListener('change', () => {
+        if (hasPrimary() && xAxisEl.value && yAxisEl.value) renderGenerateChart();
+      });
+    });
+
+    // Compare controls
+    renderCompareBtn.addEventListener('click', renderCompareChart);
+    compareKeyEl.addEventListener('change', () => {
+      if (compareValueEl.value === compareKeyEl.value) {
+        const options = Array.from(compareValueEl.options).map(o => o.value).filter(Boolean);
+        const alt = options.find(v => v !== compareKeyEl.value);
+        if (alt) compareValueEl.value = alt;
+      }
+    });
+    loadSampleCompareBtn.addEventListener('click', () => {
+      loadSampleSecondary();
+      if (hasPrimary() && hasSecondary() && compareKeyEl.value && compareValueEl.value) {
+        renderCompareChart();
+      }
+    });
+
+    // Sample CSV download
+    if (downloadSampleCsvBtn) {
+      downloadSampleCsvBtn.addEventListener('click', downloadSampleCSV);
+    }
+
+    // CTA buttons scroll to workspace
+    if (tryGrafiNowBtn) {
+      tryGrafiNowBtn.addEventListener('click', (e) => {
+        // anchor will work, but ensure smooth offset behavior
+        e.preventDefault();
+        scrollToSection('workspace');
+      });
+    }
+    if (navTryBtn) {
+      navTryBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        scrollToSection('workspace');
+      });
+    }
+
+    // Close mobile menu on outside click
+    document.addEventListener('click', (e) => {
+      if (!navMenu || !navToggle) return;
+      if (!navMenu.classList.contains('open')) return;
+      if (navMenu.contains(e.target) || navToggle.contains(e.target)) return;
+      navMenu.classList.remove('open');
+      navToggle.classList.remove('active');
+      navToggle.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('nav-open');
+    });
+  }
 
   // -----------------------------
   // Init
@@ -928,7 +1018,14 @@ Jun,26000,13200,240
       Chart.defaults.color = '#d7e7e3';
       Chart.defaults.font.family = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
     }
+    bindEvents();
+    renderSampleCharts();
     resetAll();
+
+    // Re-run scroll positioning after layout/fonts settle
+    window.addEventListener('load', () => {
+      window.dispatchEvent(new Event('scroll'));
+    }, { once: true });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
