@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grafi — CSV to Visual Insights</title>
+  <meta name="description" content="Upload a CSV file and instantly turn it into beautiful, interactive charts." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Background video -->
+  <div class="bg-media" aria-hidden="true">
+    <video class="bg-video" autoplay muted loop playsinline poster="">
+      <source src="../assets/background.mp4" type="video/mp4" />
+    </video>
+    <div class="bg-overlay"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <div class="page">
+    <!-- Header -->
+    <header class="site-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M4 19h16M7 16V9m5 7V5m5 11v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span class="brand-name">Grafi</span>
+      </div>
+      <div>
+        <span></span>
+        Under - RIKO STUDIO
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <main class="main">
+      <section class="hero">
+        <p class="eyebrow">Data visualization, simplified</p>
+        <h1 class="hero-title">
+          Turn your <span class="text-accent">CSV</span> into
+          <span class="text-accent">clear visuals.</span>
+        </h1>
+        <p class="hero-subtitle">
+          Upload a spreadsheet and explore it instantly with clean, interactive charts.
+          No setup, no backend, no data leaving your browser.
+        </p>
+      </section>
+
+      <!-- Workspace -->
+      <section class="workspace">
+        <!-- Left: Upload & controls -->
+        <div class="panel panel-controls">
+          <div class="panel-header">
+            <div>
+              <p class="panel-label">Step 1</p>
+              <h2 class="panel-title">Upload your data</h2>
+            </div>
+            <span class="file-badge" id="fileBadge">No file</span>
+          </div>
+
+          <label class="dropzone" id="dropzone" for="csvInput">
+            <input type="file" id="csvInput" accept=".csv,text/csv" hidden />
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                <path d="M12 16V4m0 0 4 4m-4-4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="dropzone-text">
+              <p class="dropzone-primary"><span class="linkish">Click to upload</span> or drag and drop</p>
+              <p class="dropzone-secondary">CSV files only · Processed locally in your browser</p>
+            </div>
+          </label>
+          <p class="file-meta" id="fileMeta">Tip: use a CSV with a header row for best results.</p>
+
+          <div class="divider"></div>
+
+          <div class="panel-header compact">
+            <div>
+              <p class="panel-label">Step 2</p>
+              <h2 class="panel-title">Configure chart</h2>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="field">
+              <label class="field-label" for="chartType">Chart type</label>
+              <div class="select-wrap">
+                <select id="chartType" class="field-input">
+                  <option value="line">Line chart</option>
+                  <option value="bar">Bar chart</option>
+                  <option value="area">Area chart</option>
+                  <option value="doughnut">Doughnut chart</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="xAxis">X-axis (labels)</label>
+              <div class="select-wrap">
+                <select id="xAxis" class="field-input" disabled>
+                  <option value="">Upload a file first</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field field-full">
+              <label class="field-label" for="yAxis">Y-axis (values)</label>
+              <div class="select-wrap">
+                <select id="yAxis" class="field-input" disabled>
+                  <option value="">Upload a file first</option>
+                </select>
+              </div>
+              <p class="field-hint">Choose a numeric column to plot. Non-numeric values are ignored.</p>
+            </div>
+          </div>
+
+          <div class="controls-actions">
+            <button class="btn btn-primary" id="renderBtn" disabled>
+              <span>Render chart</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 12h14m-6-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button class="btn btn-ghost" id="resetBtn" type="button">Reset</button>
+          </div>
+          <p class="status-message" id="statusMessage" role="status" aria-live="polite"></p>
+        </div>
+
+        <!-- Right: Chart -->
+        <div class="panel panel-chart">
+          <div class="panel-header">
+            <div>
+              <p class="panel-label">Visualization</p>
+              <h2 class="panel-title" id="chartTitle">Your chart will appear here</h2>
+            </div>
+            <div class="chart-meta" id="chartMeta">
+              <span class="meta-chip" id="rowCountChip">0 rows</span>
+            </div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-empty" id="chartEmpty">
+              <div class="chart-empty-icon" aria-hidden="true">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 19h16M7 15l3-3 3 2 4-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M16 8h2v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <p class="chart-empty-title">No data visualized yet</p>
+              <p class="chart-empty-text">Upload a CSV file and pick your axes to generate a chart.</p>
+            </div>
+            <div class="chart-wrap" id="chartWrap">
+              <canvas id="chartCanvas" aria-label="Data chart" role="img"></canvas>
+            </div>
+          </div>
+
+          <div class="preview-block">
+            <div class="preview-header">
+              <h3 class="preview-title">Data preview</h3>
+              <p class="preview-sub" id="previewSub">Showing the first rows of your file</p>
+            </div>
+            <div class="table-wrap" id="tableWrap">
+              <div class="table-empty" id="tableEmpty">No data loaded.</div>
+              <table class="data-table" id="dataTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>© 2026 Grafi. Built for quick, private data exploration.</p>
+      <p class="footer-note">Frontend preview · Backend not connected</p>
+    </footer>
+  </div>
+</body>
+</html>

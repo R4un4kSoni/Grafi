@@ -1,0 +1,6 @@
+A personal inspiration library.
+- Save website screenshots.
+- Organize designs.
+- Color palette extraction.
+- Typography identification.
+- Personal moodboards.
