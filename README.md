@@ -1,18 +1,18 @@
 # Grafi (Riko Studio)
 
-A simple CSV visualization web app with a modern landing page and a graph workspace.
+A modern, studio-grade CSV visualization and dataset intelligence web app.
 
 ## Features
-- Landing page with hero video, features, and project info
-- Upload CSV from landing page and continue to workspace
-- Generate graphs from CSV (line, bar, area, scatter, pie, doughnut, radar)
-- Compare two CSV files (shared key + numeric value)
-- Pandas-based CSV analysis via Flask backend (`/api/analyze`)
+- Dark obsidian & emerald glassmorphic UI (`Plus Jakarta Sans` + `Space Grotesk` + `JetBrains Mono`)
+- Curtain-scroll landing page with scroll-triggered reveals, range-triggered typing animations, and drag-and-drop CSV handoff
+- Clean Analytics Workspace with drag-and-drop upload zones, segmented chart-type picker (7 chart styles), dark-calibrated Chart.js visuals, and PNG chart export
+- Side-by-side CSV comparison (`Grouped Bar` and `Overlay Line`)
+- Tabbed Dataset Intelligence (`Data Preview` with live filter, `Statistics` including median & std dev, and `Correlations` via Flask + pandas or browser fallback)
 
 ## Project Structure
-- `frontend/` — landing page + graph workspace UI
-- `backend/` — Flask + pandas API for CSV analysis
-- `assets/` — logo and background video
+- `frontend/` — Landing page (`index.html`) + Analytics Workspace (`app.html`)
+- `backend/` — Flask + pandas API (`/api/health`, `/api/analyze`, `/api/compare`)
+- `assets/` — Brand logo and hero background video
 
 ## Run (Frontend only)
 ```bash
@@ -30,5 +30,3 @@ pip install -r requirements.txt
 python app.py
 ```
 Open: `http://localhost:5000/`
-
-The workspace will use the pandas backend for analysis when available, and falls back to local browser analysis if not.

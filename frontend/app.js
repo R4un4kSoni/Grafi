@@ -1,6 +1,7 @@
 /**
- * Grafi landing page
- * Hero animation + sample charts + sample CSV download.
+ * Grafi — Landing Page
+ * Curtain-stacking scroll depth, hero spotlight, scroll-triggered reveals,
+ * range-triggered typing animation, and CSV handoff to workspace.
  */
 (() => {
   'use strict';
@@ -8,155 +9,201 @@
   const navbar = document.getElementById('navbar');
   const navToggle = document.getElementById('navToggle');
   const navMenu = document.getElementById('navMenu');
-  const downloadSampleCsvBtn = document.getElementById('downloadSampleCsvBtn');
-  const tryGrafiNowBtn = document.getElementById('tryGrafiNowBtn');
-  const navTryBtn = document.getElementById('navTryBtn');
+  const landingCsvInput = document.getElementById('landingCsvInput');
+  const heroSection = document.getElementById('home');
+  const heroParallax = document.getElementById('heroParallax');
+  const heroSpotlight = document.getElementById('heroSpotlight');
+  const heroDropzone = document.getElementById('heroDropzone');
 
-  function scrollToSection(id) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const navH = navbar ? navbar.offsetHeight : 0;
-    const top = el.getBoundingClientRect().top + window.scrollY - navH - 16;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function updateStackStickyOffsets() {
+    if (prefersReducedMotion) return;
+    const vh = window.innerHeight || 800;
+    document.querySelectorAll('.stack-section').forEach((sec) => {
+      const h = sec.offsetHeight || vh;
+      const top = Math.min(0, vh - h);
+      sec.style.setProperty('--sticky-top', `${top}px`);
+    });
   }
 
-  function renderSampleCharts() {
-    if (!window.Chart) return;
-    const singleEl = document.getElementById('sampleChartSingle');
-    const compareEl = document.getElementById('sampleChartCompare');
+  function setupRevealObserver() {
+    const items = document.querySelectorAll('[data-reveal]');
+    if (!items.length) return;
+    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+      items.forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
 
-    const commonOpts = {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: {
-          display: true,
-          position: 'top',
-          labels: {
-            color: '#dbeae7',
-            boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 14,
-            font: { family: "'DM Sans', sans-serif", size: 12, weight: '500' }
-          }
-        },
-        tooltip: { enabled: true, backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1 }
+    const observer = new IntersectionObserver(
+      (entries, obs) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-revealed');
+          obs.unobserve(entry.target);
+        });
       },
-      scales: {
-        x: { ticks: { color: '#b9c9c5', font: { family: "'DM Sans', sans-serif", size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false }, border: { display: false } },
-        y: { ticks: { color: '#b9c9c5', font: { family: "'DM Sans', sans-serif", size: 11 } }, grid: { color: 'rgba(255,255,255,0.07)', drawBorder: false }, border: { display: false }, beginAtZero: true }
+      { threshold: 0.16, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    items.forEach((el) => observer.observe(el));
+  }
+
+  function runTypewriter(el) {
+    if (el.dataset.typedDone === '1') return;
+    el.dataset.typedDone = '1';
+
+    const fullText = el.dataset.typeText || '';
+    const speed = Number(el.dataset.typeSpeed) || 26;
+    const delay = Number(el.dataset.typeDelay) || 0;
+
+    if (prefersReducedMotion || !fullText) {
+      el.textContent = fullText;
+      return;
+    }
+
+    const textSpan = document.createElement('span');
+    const cursorSpan = document.createElement('span');
+    cursorSpan.className = 'typewriter-cursor';
+    cursorSpan.setAttribute('aria-hidden', 'true');
+
+    el.textContent = '';
+    el.append(textSpan, cursorSpan);
+
+    let index = 0;
+    const step = () => {
+      index += 1;
+      textSpan.textContent = fullText.slice(0, index);
+      if (index < fullText.length) {
+        window.setTimeout(step, speed);
+      } else {
+        cursorSpan.classList.add('done');
+        el.style.minHeight = '';
       }
     };
 
-    if (singleEl) {
-      new Chart(singleEl.getContext('2d'), {
-        type: 'line',
-        data: {
-          labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'],
-          datasets: [{
-            label: 'Revenue',
-            data: [12000, 15000, 18000, 16000, 21000, 24000, 28000],
-            borderColor: 'rgba(139, 231, 202, 0.95)',
-            backgroundColor: 'rgba(139, 231, 202, 0.18)',
-            borderWidth: 2.5,
-            pointRadius: 2.5,
-            pointHoverRadius: 4,
-            pointBackgroundColor: '#a3f3de',
-            tension: 0.35,
-            fill: true
-          }]
-        },
-        options: commonOpts
-      });
-    }
-
-    if (compareEl) {
-      new Chart(compareEl.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-          datasets: [
-            { label: 'Product A', data: [120, 150, 170, 140, 210, 240], backgroundColor: 'rgba(139, 231, 202, 0.62)', borderColor: 'rgba(139, 231, 202, 0.95)', borderWidth: 1.5, borderRadius: 7, maxBarThickness: 42 },
-            { label: 'Product B', data: [100, 130, 160, 170, 190, 220], backgroundColor: 'rgba(240, 201, 173, 0.58)', borderColor: 'rgba(240, 201, 173, 0.95)', borderWidth: 1.5, borderRadius: 7, maxBarThickness: 42 }
-          ]
-        },
-        options: commonOpts
-      });
-    }
+    window.setTimeout(step, delay);
   }
 
-  async function downloadSampleCSV() {
-    const url = 'https://raw.githubusercontent.com/plotly/datasets/master/2014_apple_stock.csv';
-    const btn = downloadSampleCsvBtn;
-    const original = btn ? btn.innerHTML : '';
+  function setupTypewriterObserver() {
+    const targets = document.querySelectorAll('[data-typewriter]');
+    if (!targets.length) return;
+
+    targets.forEach((el) => {
+      const original = el.textContent.replace(/\s+/g, ' ').trim();
+      el.dataset.typeText = original;
+      el.classList.add('typewriter-target');
+
+      if (!prefersReducedMotion) {
+        // Reserve rendered height before clearing so layout does not jump during typing.
+        const measuredHeight = el.getBoundingClientRect().height;
+        if (measuredHeight > 0) {
+          el.style.minHeight = `${Math.ceil(measuredHeight)}px`;
+        }
+        el.textContent = '';
+      }
+    });
+
+    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+      targets.forEach((el) => {
+        el.textContent = el.dataset.typeText || '';
+      });
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries, obs) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          runTypewriter(entry.target);
+          obs.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.35 }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+  }
+
+  async function handoffFileToWorkspace(file) {
+    if (!file) return;
+    const isCsv = /\.(csv|tsv)$/i.test(file.name || '') || file.type === 'text/csv' || file.type === 'application/vnd.ms-excel';
+    if (!isCsv) {
+      alert('Please select a valid .csv file.');
+      return;
+    }
     try {
-      if (btn) { btn.disabled = true; btn.innerHTML = '<span>Downloading...</span>'; }
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Download failed');
-      const blob = await res.blob();
-      const a = document.createElement('a');
-      const objectUrl = URL.createObjectURL(blob);
-      a.href = objectUrl;
-      a.download = 'sample-apple-stock.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(objectUrl);
-      if (btn) btn.innerHTML = '<span>Downloaded!</span>';
-      setTimeout(() => { if (btn) { btn.disabled = false; btn.innerHTML = original; } }, 1400);
+      const text = await file.text();
+      sessionStorage.setItem('grafi_pending_csv_name', file.name || 'data.csv');
+      sessionStorage.setItem('grafi_pending_csv_text', text);
+      sessionStorage.setItem('grafi_pending_csv_type', file.type || 'text/csv');
+      window.location.href = 'app.html';
     } catch (err) {
-      window.open(url, '_blank', 'noopener');
-      if (btn) { btn.disabled = false; btn.innerHTML = original; }
+      console.error('Could not read CSV file', err);
+      alert('Could not read the selected CSV file. Please try again.');
     }
   }
 
   function bindEvents() {
-    const heroTitle = document.getElementById('heroTitle');
-    const heroCenter = document.querySelector('.hero-center');
-    const heroSection = document.querySelector('.hero');
-    const landingCsvInput = document.getElementById('landingCsvInput');
-
-    // When a user uploads a CSV on the landing page, store it and move to app page
     if (landingCsvInput) {
-      landingCsvInput.addEventListener('change', async (e) => {
+      landingCsvInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        try {
-          const text = await file.text();
-          sessionStorage.setItem('grafi_pending_csv_name', file.name || 'data.csv');
-          sessionStorage.setItem('grafi_pending_csv_text', text);
-          sessionStorage.setItem('grafi_pending_csv_type', file.type || 'text/csv');
-          window.location.href = 'app.html';
-        } catch (err) {
-          console.error('Could not read CSV file', err);
-          alert('Could not read the selected CSV file. Please try again.');
-        }
+        if (file) handoffFileToWorkspace(file);
       });
     }
 
-    const revealHeroTitle = () => {
-      if (!heroTitle) return;
-      requestAnimationFrame(() => heroTitle.classList.add('is-visible'));
-    };
+    if (heroDropzone) {
+      ['dragenter', 'dragover'].forEach((evt) => {
+        heroDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          heroDropzone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        heroDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          heroDropzone.classList.remove('drag-over');
+        });
+      });
+      heroDropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handoffFileToWorkspace(file);
+      });
+    }
+
+    if (heroSection && heroSpotlight && !prefersReducedMotion) {
+      heroSection.addEventListener('pointermove', (e) => {
+        const rect = heroSection.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 100;
+        const y = ((e.clientY - rect.top) / rect.height) * 100;
+        heroSpotlight.style.setProperty('--mx', `${x.toFixed(1)}%`);
+        heroSpotlight.style.setProperty('--my', `${y.toFixed(1)}%`);
+      });
+    }
 
     const onScroll = () => {
       const y = window.scrollY || 0;
-      if (navbar) navbar.classList.toggle('scrolled', y > 10);
+      if (navbar) navbar.classList.toggle('scrolled', y > 12);
 
-      if (heroSection && heroCenter) {
+      if (!prefersReducedMotion && heroSection && heroParallax) {
         const h = heroSection.offsetHeight || 1;
-        const progress = Math.min(Math.max(y / (h * 0.55), 0), 1);
-        const move = progress * 60;
-        const fade = 1 - progress * 0.45;
-        const scale = 1 - progress * 0.04;
-        heroCenter.style.transform = `translate3d(0, ${move}px, 0) scale(${scale})`;
-        heroCenter.style.opacity = String(fade);
+        const progress = Math.min(Math.max(y / h, 0), 1);
+        const scale = 1 - progress * 0.05;
+        const opacity = 1 - progress * 0.65;
+        const lift = progress * -28;
+        heroParallax.style.transform = `translate3d(0, ${lift}px, 0) scale(${scale})`;
+        heroParallax.style.opacity = String(opacity);
       }
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', updateStackStickyOffsets, { passive: true });
     onScroll();
-    revealHeroTitle();
+
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(updateStackStickyOffsets);
+      document.querySelectorAll('.stack-section').forEach((sec) => ro.observe(sec));
+    }
 
     if (navToggle && navMenu) {
       navToggle.addEventListener('click', () => {
@@ -165,7 +212,7 @@
         navToggle.setAttribute('aria-expanded', String(isOpen));
         document.body.classList.toggle('nav-open', isOpen);
       });
-      navMenu.querySelectorAll('a[href^="#"]').forEach((link) => {
+      navMenu.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => {
           navMenu.classList.remove('open');
           navToggle.classList.remove('active');
@@ -174,43 +221,18 @@
         });
       });
     }
-
-    if (downloadSampleCsvBtn) downloadSampleCsvBtn.addEventListener('click', downloadSampleCSV);
-
-    if (tryGrafiNowBtn) {
-      tryGrafiNowBtn.addEventListener('click', (e) => {
-        // Go to app page instead of same-page workspace
-        // Keep href as app.html in HTML; no-op here.
-      });
-    }
-    if (navTryBtn) {
-      navTryBtn.addEventListener('click', () => {
-        // anchor to workspace section on landing
-      });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (!navMenu || !navToggle) return;
-      if (!navMenu.classList.contains('open')) return;
-      if (navMenu.contains(e.target) || navToggle.contains(e.target)) return;
-      navMenu.classList.remove('open');
-      navToggle.classList.remove('active');
-      navToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('nav-open');
-    });
-
-    window.addEventListener('load', () => window.dispatchEvent(new Event('scroll')), { once: true });
   }
 
   function init() {
-    if (window.Chart) {
-      Chart.defaults.color = '#d7e7e3';
-      Chart.defaults.font.family = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-    }
+    updateStackStickyOffsets();
+    setupTypewriterObserver();
+    setupRevealObserver();
     bindEvents();
-    renderSampleCharts();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

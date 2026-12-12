@@ -1,12 +1,27 @@
 /**
- * Grafi App Page
- * Upload CSV, analyze via pandas backend (with local fallback), generate/compare charts.
+ * Grafi — Clean Analytics Workspace
+ * Drag-and-drop CSV parsing, dark-calibrated Chart.js rendering, PNG export,
+ * dataset comparison, and tabbed insights (Preview, Statistics, Correlations).
  */
 (() => {
   'use strict';
 
+  const SERIES_COLORS = [
+    '#6ee7b7',
+    '#7dd3fc',
+    '#f0c9ad',
+    '#c4b5fd',
+    '#fda4af',
+    '#fde047',
+    '#5eead4',
+    '#93c5fd',
+  ];
+
   const state = {
     mode: 'generate',
+    insightTab: 'preview',
+    chartType: 'line',
+    compareChartType: 'bar',
     primary: { name: '', headers: [], rows: [], rawText: '' },
     secondary: { name: '', headers: [], rows: [], rawText: '' },
     chart: null,
@@ -15,19 +30,22 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const navbar = $('navbar');
   const navToggle = $('navToggle');
   const navMenu = $('navMenu');
 
   const csvInputA = $('csvInputA');
   const csvInputB = $('csvInputB');
+  const wsUploadBar = $('wsUploadBar');
+  const dropZoneA = $('dropZoneA');
+  const dropZoneB = $('dropZoneB');
 
+  const engineStatusDot = $('engineStatusDot');
+  const engineStatusText = $('engineStatusText');
   const workspaceStatusDot = $('workspaceStatusDot');
   const workspaceStatusText = $('workspaceStatusText');
-  const fileABadge = $('fileABadge');
+  const fileALabel = $('fileALabel');
   const fileAName = $('fileAName');
   const fileAMeta = $('fileAMeta');
-  const fileBBadge = $('fileBBadge');
   const fileBName = $('fileBName');
   const fileBMeta = $('fileBMeta');
 
@@ -35,46 +53,56 @@
   const modeCompareBtn = $('modeCompareBtn');
   const generatePanel = $('generatePanel');
   const comparePanel = $('comparePanel');
-
-  // Generate
-  const genFileBadge = $('genFileBadge');
-  const genFileMeta = $('genFileMeta');
-  const chartTypeEl = $('chartType');
-  const xAxisEl = $('xAxis');
-  const yAxisEl = $('yAxis');
-  const renderBtn = $('renderBtn');
+  const loadSamplePrimaryBtn = $('loadSamplePrimaryBtn');
   const resetBtn = $('resetBtn');
+
+  // Generate controls
+  const chartTypeEl = $('chartType');
+  const chartTypePicker = $('chartTypePicker');
+  const xAxisEl = $('xAxis');
+  const yAxisPicker = $('yAxisPicker');
+  const selectedColumnCount = $('selectedColumnCount');
+  const selectAllColumnsBtn = $('selectAllColumnsBtn');
+  const clearColumnsBtn = $('clearColumnsBtn');
+  const renderBtn = $('renderBtn');
   const statusMessage = $('statusMessage');
   const chartTitle = $('chartTitle');
   const rowCountChip = $('rowCountChip');
   const columnCountChip = $('columnCountChip');
+  const exportChartBtn = $('exportChartBtn');
   const chartEmpty = $('chartEmpty');
   const chartWrap = $('chartWrap');
   const chartCanvas = $('chartCanvas');
+
+  // Insights tabs & tables
+  const insightTabs = $('insightTabs');
+  const insightPreviewPane = $('insightPreviewPane');
+  const insightStatsPane = $('insightStatsPane');
+  const insightCorrelationsPane = $('insightCorrelationsPane');
+  const previewFilterInput = $('previewFilterInput');
   const tableEmpty = $('tableEmpty');
   const dataTable = $('dataTable');
   const tableHead = $('tableHead');
   const tableBody = $('tableBody');
-  const previewSub = $('previewSub');
 
-  // Compare
+  // Compare controls
+  const compareTypePicker = $('compareTypePicker');
   const compareKeyEl = $('compareKey');
   const compareValueEl = $('compareValue');
   const renderCompareBtn = $('renderCompareBtn');
+  const loadSampleCompareBtn = $('loadSampleCompareBtn');
   const compareStatusMessage = $('compareStatusMessage');
   const compareChartTitle = $('compareChartTitle');
   const compareRowCountChip = $('compareRowCountChip');
+  const exportCompareBtn = $('exportCompareBtn');
   const compareChartEmpty = $('compareChartEmpty');
   const compareChartWrap = $('compareChartWrap');
   const compareChartCanvas = $('compareChartCanvas');
   const summaryRowsA = $('summaryRowsA');
   const summaryRowsB = $('summaryRowsB');
   const summaryMatched = $('summaryMatched');
-  const loadSampleCompareBtn = $('loadSampleCompareBtn');
 
-  // Analysis
-  const analysisSourceChip = $('analysisSourceChip');
-  const analysisStatus = $('analysisStatus');
+  // Stats & Correlations
   const statRows = $('statRows');
   const statCols = $('statCols');
   const statNumeric = $('statNumeric');
@@ -82,6 +110,8 @@
   const summaryEmpty = $('summaryEmpty');
   const summaryTable = $('summaryTable');
   const summaryBody = $('summaryBody');
+  const correlationsEmpty = $('correlationsEmpty');
+  const correlationsList = $('correlationsList');
 
   function setStatus(el, message, type) {
     if (!el) return;
@@ -106,14 +136,63 @@
       .replace(/'/g, '&#39;');
   }
 
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function getSeriesColor(index) {
+    return SERIES_COLORS[index % SERIES_COLORS.length];
+  }
+
   function normalizeHeader(header, index, seen) {
     let name = String(header || '').trim();
     if (!name) name = 'Column ' + (index + 1);
     const base = name;
     let counter = 2;
-    while (seen.has(name)) { name = base + ' (' + counter + ')'; counter += 1; }
+    while (seen.has(name)) {
+      name = base + ' (' + counter + ')';
+      counter += 1;
+    }
     seen.add(name);
     return name;
+  }
+
+  function detectDelimiter(input) {
+    const candidates = [',', ';', '\t', '|'];
+    const sampleLines = input.split('\n').filter((line) => line.trim()).slice(0, 8);
+    let winner = ',';
+    let bestScore = -1;
+    candidates.forEach((delimiter) => {
+      const counts = sampleLines
+        .map((line) => {
+          let count = 0;
+          let quoted = false;
+          for (let i = 0; i < line.length; i++) {
+            if (line[i] === '"') {
+              if (quoted && line[i + 1] === '"') i++;
+              else quoted = !quoted;
+            } else if (!quoted && line[i] === delimiter) {
+              count++;
+            }
+          }
+          return count;
+        })
+        .filter((count) => count > 0);
+      if (!counts.length) return;
+      const average = counts.reduce((sum, c) => sum + c, 0) / counts.length;
+      const consistency = counts.filter((c) => c === counts[0]).length / counts.length;
+      const score = average * (0.5 + consistency * 0.5);
+      if (score > bestScore) {
+        bestScore = score;
+        winner = delimiter;
+      }
+    });
+    return winner;
   }
 
   function parseCSV(text) {
@@ -122,29 +201,39 @@
     let field = '';
     let inQuotes = false;
     const input = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const delimiter = detectDelimiter(input);
     for (let i = 0; i < input.length; i++) {
       const char = input[i];
       const next = input[i + 1];
       if (inQuotes) {
         if (char === '"') {
-          if (next === '"') { field += '"'; i++; } else { inQuotes = false; }
-        } else { field += char; }
+          if (next === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += char;
+        }
         continue;
       }
       if (char === '"') inQuotes = true;
-      else if (char === ',') { row.push(field); field = ''; }
-      else if (char === '\n') {
+      else if (char === delimiter) {
         row.push(field);
-        const isEmptyLine = row.length === 1 && row[0].trim() === '';
-        if (!isEmptyLine) rows.push(row);
-        row = []; field = '';
-      } else if (char === '\t') { row.push(field); field = ''; }
-      else { field += char; }
+        field = '';
+      } else if (char === '\n') {
+        row.push(field);
+        if (!(row.length === 1 && row[0].trim() === '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += char;
+      }
     }
     if (field.length > 0 || row.length > 0) {
       row.push(field);
-      const isEmptyLine = row.length === 1 && row[0].trim() === '';
-      if (!isEmptyLine) rows.push(row);
+      if (!(row.length === 1 && row[0].trim() === '')) rows.push(row);
     }
     return rows;
   }
@@ -154,9 +243,11 @@
     let s = String(value).trim();
     if (!s) return null;
     let negative = false;
-    if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1).trim(); }
-    const isPercent = s.endsWith('%');
-    if (isPercent) s = s.slice(0, -1).trim();
+    if (/^\(.*\)$/.test(s)) {
+      negative = true;
+      s = s.slice(1, -1).trim();
+    }
+    if (s.endsWith('%')) s = s.slice(0, -1).trim();
     s = s.replace(/[$€£¥₹\s]/g, '');
     if (/^[-+]?\d{1,3}(,\d{3})*(\.\d+)?$/.test(s) || /^[-+]?\d+(\.\d+)?$/.test(s)) {
       s = s.replace(/,/g, '');
@@ -186,19 +277,6 @@
     return numeric;
   }
 
-  function getPalette(count, alpha) {
-    const base = [
-      [139, 231, 202], [240, 201, 173], [148, 196, 255], [255, 229, 163],
-      [196, 167, 255], [255, 168, 196], [158, 235, 177], [255, 190, 140]
-    ];
-    const colors = [];
-    for (let i = 0; i < count; i++) {
-      const c = base[i % base.length];
-      colors.push(`rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})`);
-    }
-    return colors;
-  }
-
   function populateSelect(selectEl, options, placeholder, selectedValue) {
     selectEl.innerHTML = '';
     const ph = document.createElement('option');
@@ -214,8 +292,13 @@
     if (selectedValue && options.includes(selectedValue)) selectEl.value = selectedValue;
   }
 
-  function hasPrimary() { return state.primary.rows.length > 0 && state.primary.headers.length > 0; }
-  function hasSecondary() { return state.secondary.rows.length > 0 && state.secondary.headers.length > 0; }
+  function hasPrimary() {
+    return state.primary.rows.length > 0 && state.primary.headers.length > 0;
+  }
+
+  function hasSecondary() {
+    return state.secondary.rows.length > 0 && state.secondary.headers.length > 0;
+  }
 
   function parseFileText(text, fileName) {
     const matrix = parseCSV(text);
@@ -225,30 +308,46 @@
     const rows = [];
     for (let i = 1; i < matrix.length; i++) {
       const rawRow = matrix[i];
-      const hasValue = rawRow.some((cell) => String(cell || '').trim() !== '');
-      if (!hasValue) continue;
+      if (!rawRow.some((cell) => String(cell || '').trim() !== '')) continue;
       const obj = {};
-      headers.forEach((header, idx) => { obj[header] = rawRow[idx] !== undefined ? String(rawRow[idx]).trim() : ''; });
+      headers.forEach((header, idx) => {
+        obj[header] = rawRow[idx] !== undefined ? String(rawRow[idx]).trim() : '';
+      });
       rows.push(obj);
     }
     if (!headers.length) throw new Error('No columns were found in this CSV.');
-    if (!rows.length) throw new Error('No data rows were found. Make sure your CSV has a header row and at least one data row.');
+    if (!rows.length) throw new Error('No data rows were found in this CSV.');
     const MAX_ROWS = 5000;
     const trimmedRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS) : rows;
-    return { name: fileName, headers, rows: trimmedRows, totalRows: rows.length, trimmed: rows.length > MAX_ROWS, rawText: text };
+    return {
+      name: fileName,
+      headers,
+      rows: trimmedRows,
+      totalRows: rows.length,
+      trimmed: rows.length > MAX_ROWS,
+      rawText: text,
+    };
   }
 
   function readFile(file, onSuccess, onError) {
     if (!file) return;
     const name = file.name || 'uploaded.csv';
-    const isCsv = /\.csv$/i.test(name) || file.type === 'text/csv' || file.type === 'application/vnd.ms-excel';
-    if (!isCsv) { onError(new Error('Please upload a valid .csv file.')); return; }
-    const maxSize = 10 * 1024 * 1024;
-    if (file.size > maxSize) { onError(new Error('This file is too large (max 10 MB).')); return; }
+    const isCsv = /\.(csv|tsv)$/i.test(name) || file.type === 'text/csv' || file.type === 'application/vnd.ms-excel';
+    if (!isCsv) {
+      onError(new Error('Please upload a valid .csv file.'));
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      onError(new Error('File exceeds the 10 MB limit.'));
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
-      try { onSuccess(parseFileText(String(e.target.result || ''), name), file); }
-      catch (err) { onError(err); }
+      try {
+        onSuccess(parseFileText(String(e.target.result || ''), name), file);
+      } catch (err) {
+        onError(err);
+      }
     };
     reader.onerror = () => onError(new Error('Could not read the file. Please try again.'));
     reader.readAsText(file);
@@ -256,41 +355,31 @@
 
   function updatePrimaryUI(fileSizeText) {
     if (hasPrimary()) {
+      dropZoneA.classList.add('has-file');
       workspaceStatusDot.classList.add('active');
-      workspaceStatusText.textContent = `${state.primary.name} loaded`;
-      fileABadge.textContent = state.primary.name;
-      fileABadge.classList.add('active');
+      workspaceStatusText.textContent = state.primary.name;
       fileAName.textContent = state.primary.name;
-      fileAMeta.textContent = `${state.primary.rows.length} rows · ${state.primary.headers.length} columns${fileSizeText ? ' · ' + fileSizeText : ''}`;
-      genFileBadge.textContent = state.primary.name;
-      genFileBadge.classList.add('active');
-      genFileMeta.innerHTML = `<strong>${escapeHtml(state.primary.name)}</strong> · ${state.primary.rows.length} rows · ${state.primary.headers.length} columns`;
+      fileAMeta.textContent = `${state.primary.rows.length} rows · ${state.primary.headers.length} cols${fileSizeText ? ' · ' + fileSizeText : ''}`;
     } else {
+      dropZoneA.classList.remove('has-file');
       workspaceStatusDot.classList.remove('active');
-      workspaceStatusText.textContent = 'No CSV uploaded yet';
-      fileABadge.textContent = 'No file';
-      fileABadge.classList.remove('active');
-      fileAName.textContent = 'No CSV uploaded yet.';
-      fileAMeta.textContent = 'Upload a CSV to analyze and visualize it.';
-      genFileBadge.textContent = 'No file';
-      genFileBadge.classList.remove('active');
-      genFileMeta.innerHTML = 'Upload a CSV to get started.';
+      workspaceStatusText.textContent = 'No CSV loaded';
+      fileAName.textContent = 'Drop a .csv file here or choose a file';
+      fileAMeta.textContent = 'Up to 10 MB · 5,000 rows';
     }
     rowCountChip.textContent = `${state.primary.rows.length} row${state.primary.rows.length === 1 ? '' : 's'}`;
-    columnCountChip.textContent = `${state.primary.headers.length} column${state.primary.headers.length === 1 ? '' : 's'}`;
+    columnCountChip.textContent = `${state.primary.headers.length} col${state.primary.headers.length === 1 ? '' : 's'}`;
   }
 
   function updateSecondaryUI() {
     if (hasSecondary()) {
-      fileBBadge.textContent = state.secondary.name;
-      fileBBadge.classList.add('active');
+      dropZoneB.classList.add('has-file');
       fileBName.textContent = state.secondary.name;
-      fileBMeta.textContent = `${state.secondary.rows.length} rows · ${state.secondary.headers.length} columns`;
+      fileBMeta.textContent = `${state.secondary.rows.length} rows · ${state.secondary.headers.length} cols`;
     } else {
-      fileBBadge.textContent = 'No file';
-      fileBBadge.classList.remove('active');
-      fileBName.textContent = 'No second CSV added.';
-      fileBMeta.textContent = 'Add another CSV to compare datasets.';
+      dropZoneB.classList.remove('has-file');
+      fileBName.textContent = 'Drop second .csv to compare';
+      fileBMeta.textContent = 'Match shared keys against File A';
     }
     summaryRowsA.textContent = String(state.primary.rows.length || 0);
     summaryRowsB.textContent = String(state.secondary.rows.length || 0);
@@ -301,38 +390,129 @@
     const isGenerate = mode === 'generate';
     generatePanel.hidden = !isGenerate;
     comparePanel.hidden = isGenerate;
+    dropZoneB.hidden = isGenerate;
+    wsUploadBar.classList.toggle('is-compare', !isGenerate);
+    fileALabel.textContent = isGenerate ? 'Dataset' : 'File A · Primary';
+
     modeGenerateBtn.classList.toggle('active', isGenerate);
+    modeGenerateBtn.setAttribute('aria-selected', String(isGenerate));
     modeCompareBtn.classList.toggle('active', !isGenerate);
+    modeCompareBtn.setAttribute('aria-selected', String(!isGenerate));
   }
 
-  function renderTable(headers, rows) {
+  function setInsightTab(tab) {
+    state.insightTab = tab;
+    insightTabs.querySelectorAll('[data-insight-tab]').forEach((btn) => {
+      const active = btn.dataset.insightTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    insightPreviewPane.hidden = tab !== 'preview';
+    insightStatsPane.hidden = tab !== 'stats';
+    insightCorrelationsPane.hidden = tab !== 'correlations';
+    previewFilterInput.hidden = tab !== 'preview';
+  }
+
+  function renderTable(headers, rows, query = '') {
     if (!headers.length || !rows.length) {
       tableHead.innerHTML = '';
       tableBody.innerHTML = '';
       dataTable.classList.remove('active');
       tableEmpty.style.display = 'block';
-      previewSub.textContent = 'Showing the first rows of your file';
+      previewFilterInput.disabled = true;
       return;
     }
-    const previewRows = rows.slice(0, 12);
+
+    previewFilterInput.disabled = false;
+    const term = query.trim().toLowerCase();
+    const filtered = term
+      ? rows.filter((row) => headers.some((h) => String(row[h] ?? '').toLowerCase().includes(term)))
+      : rows;
+    const previewRows = filtered.slice(0, 20);
+
     tableHead.innerHTML = '<tr>' + headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr>';
-    tableBody.innerHTML = previewRows.map((row) => '<tr>' + headers.map((h) => '<td>' + escapeHtml(row[h] ?? '') + '</td>').join('') + '</tr>').join('');
+    if (!previewRows.length) {
+      tableBody.innerHTML = `<tr><td colspan="${headers.length}" style="text-align:center;color:#6f8580;">No matching rows for "${escapeHtml(query)}".</td></tr>`;
+    } else {
+      tableBody.innerHTML = previewRows
+        .map((row) => '<tr>' + headers.map((h) => '<td>' + escapeHtml(row[h] ?? '') + '</td>').join('') + '</tr>')
+        .join('');
+    }
     dataTable.classList.add('active');
     tableEmpty.style.display = 'none';
-    previewSub.textContent = `Showing ${previewRows.length} of ${rows.length} row${rows.length === 1 ? '' : 's'}`;
   }
 
-  function destroyChart() { if (state.chart) { state.chart.destroy(); state.chart = null; } }
-  function showChart() { chartEmpty.style.display = 'none'; chartWrap.classList.add('active'); }
-  function hideChart() { chartEmpty.style.display = 'flex'; chartWrap.classList.remove('active'); }
+  function destroyChart() {
+    if (state.chart) {
+      state.chart.destroy();
+      state.chart = null;
+    }
+    exportChartBtn.disabled = true;
+  }
+
+  function showChart() {
+    chartEmpty.style.display = 'none';
+    chartWrap.classList.add('active');
+    exportChartBtn.disabled = false;
+  }
+
+  function hideChart() {
+    chartEmpty.style.display = 'flex';
+    chartWrap.classList.remove('active');
+    exportChartBtn.disabled = true;
+  }
+
+  function getSelectedYKeys() {
+    return Array.from(yAxisPicker.querySelectorAll('input[name="yColumn"]:checked')).map((i) => i.value);
+  }
+
+  function updateColumnPickerState() {
+    const count = getSelectedYKeys().length;
+    selectedColumnCount.textContent = `${count} selected`;
+    selectAllColumnsBtn.disabled = !hasPrimary() || !yAxisPicker.querySelector('input[name="yColumn"]');
+    clearColumnsBtn.disabled = count === 0;
+    renderBtn.disabled = !hasPrimary() || count === 0;
+  }
+
+  function populateYAxisPicker(numericColumns) {
+    yAxisPicker.innerHTML = '';
+    if (!numericColumns.length) {
+      const empty = document.createElement('p');
+      empty.className = 'column-picker-empty';
+      empty.textContent = 'No numeric columns detected.';
+      yAxisPicker.appendChild(empty);
+      updateColumnPickerState();
+      return;
+    }
+    numericColumns.forEach((header, index) => {
+      const label = document.createElement('label');
+      label.className = 'column-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'yColumn';
+      checkbox.value = header;
+      checkbox.checked = index < Math.min(3, numericColumns.length);
+      const dot = document.createElement('span');
+      dot.className = 'column-option-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const text = document.createElement('span');
+      text.textContent = header;
+      label.append(checkbox, dot, text);
+      yAxisPicker.appendChild(label);
+    });
+    updateColumnPickerState();
+  }
 
   function configureGenerateControls() {
     if (!hasPrimary()) {
       populateSelect(xAxisEl, [], 'Upload a file first', '');
-      populateSelect(yAxisEl, [], 'Upload a file first', '');
+      yAxisPicker.innerHTML = '<p class="column-picker-empty">Upload a CSV to select columns.</p>';
+      selectedColumnCount.textContent = '0 selected';
       xAxisEl.disabled = true;
-      yAxisEl.disabled = true;
+      selectAllColumnsBtn.disabled = true;
+      clearColumnsBtn.disabled = true;
       renderBtn.disabled = true;
+      previewFilterInput.value = '';
       renderTable([], []);
       destroyChart();
       hideChart();
@@ -341,70 +521,102 @@
     }
     const headers = state.primary.headers;
     const numeric = detectNumericColumns(headers, state.primary.rows);
-    const defaultX = headers[0] || '';
-    const defaultY = numeric[0] || headers.find((h) => h !== defaultX) || headers[1] || headers[0] || '';
+    const defaultX = headers.find((h) => !numeric.includes(h)) || headers[0] || '';
     populateSelect(xAxisEl, headers, 'Select a column', defaultX);
-    populateSelect(yAxisEl, headers, 'Select a numeric column', defaultY);
+    populateYAxisPicker(numeric);
     xAxisEl.disabled = false;
-    yAxisEl.disabled = false;
-    renderBtn.disabled = false;
+    previewFilterInput.value = '';
     renderTable(headers, state.primary.rows);
   }
 
-  function buildChartConfig(type, labels, values, xKey, yKey) {
+  function buildChartConfig(type, xKey, yKeys) {
     const isPieLike = type === 'pie' || type === 'doughnut';
     const isRadar = type === 'radar';
     const isScatter = type === 'scatter';
     const isArea = type === 'area';
     const chartJsType = isArea ? 'line' : type;
+    const chartKeys = isPieLike ? yKeys.slice(0, 1) : yKeys;
+    let skipped = 0;
 
-    let data;
     if (isScatter) {
-      const points = [];
-      for (let i = 0; i < state.primary.rows.length; i++) {
-        const row = state.primary.rows[i];
-        const xNum = toNumber(row[xKey]);
-        const yNum = toNumber(row[yKey]);
-        if (xNum === null || yNum === null) continue;
-        points.push({ x: xNum, y: yNum });
-      }
-      data = {
-        datasets: [{
-          label: `${yKey} vs ${xKey}`,
+      const datasets = chartKeys.map((key, idx) => {
+        const color = getSeriesColor(idx);
+        const points = [];
+        state.primary.rows.forEach((row) => {
+          const x = toNumber(row[xKey]);
+          const y = toNumber(row[key]);
+          if (x === null || y === null) {
+            skipped++;
+            return;
+          }
+          points.push({ x, y });
+        });
+        return {
+          label: key,
           data: points,
-          backgroundColor: 'rgba(139, 231, 202, 0.55)',
-          borderColor: 'rgba(139, 231, 202, 0.95)',
+          backgroundColor: hexToRgba(color, 0.85),
+          borderColor: color,
           pointRadius: 4,
-          pointHoverRadius: 5,
+          pointHoverRadius: 6,
           showLine: false,
-        }]
-      };
-      return { chartJsType: 'scatter', data, isPieLike, isRadar, isScatter: true, pointsCount: points.length };
+        };
+      });
+      return { chartJsType: 'scatter', data: { datasets }, isPieLike, isRadar, isScatter: true, skipped, seriesKeys: chartKeys };
     }
 
-    data = {
-      labels,
-      datasets: [{
-        label: yKey,
-        data: values,
-        borderColor: isPieLike ? getPalette(values.length, 0.9) : 'rgba(139, 231, 202, 0.95)',
-        backgroundColor: isPieLike
-          ? getPalette(values.length, 0.72)
-          : (isRadar ? 'rgba(139, 231, 202, 0.20)' : (isArea ? 'rgba(139, 231, 202, 0.22)' : (type === 'bar' ? 'rgba(139, 231, 202, 0.62)' : 'rgba(139, 231, 202, 0.18)'))),
-        borderWidth: isPieLike ? 1 : 2.5,
-        pointRadius: (type === 'line' || isArea || isRadar) ? 2.5 : 0,
-        pointHoverRadius: (type === 'line' || isArea || isRadar) ? 4 : 0,
-        pointBackgroundColor: '#a3f3de',
-        pointBorderColor: '#a3f3de',
-        tension: (type === 'line' || isArea || isRadar) ? 0.35 : 0,
-        fill: isArea || isRadar,
-        borderRadius: type === 'bar' ? 8 : 0,
-        maxBarThickness: 56,
-        hoverOffset: isPieLike ? 8 : 0,
-      }]
-    };
+    if (isPieLike) {
+      const key = chartKeys[0];
+      const pieRows = state.primary.rows.filter((row) => toNumber(row[key]) !== null);
+      const labels = pieRows.map((row, index) => String(row[xKey] ?? '').trim() || `Row ${index + 1}`);
+      const values = pieRows.map((row) => toNumber(row[key]));
+      const sliceColors = values.map((_, idx) => hexToRgba(getSeriesColor(idx), 0.84));
+      skipped = state.primary.rows.length - pieRows.length;
+      return {
+        chartJsType,
+        data: {
+          labels,
+          datasets: [{
+            label: key,
+            data: values,
+            backgroundColor: sliceColors,
+            borderColor: '#050809',
+            borderWidth: 2,
+            hoverOffset: 8,
+          }],
+        },
+        isPieLike,
+        isRadar,
+        isScatter: false,
+        skipped,
+        seriesKeys: [key],
+      };
+    }
 
-    return { chartJsType, data, isPieLike, isRadar, isScatter: false, pointsCount: values.length };
+    const labels = state.primary.rows.map((row, index) => String(row[xKey] ?? '').trim() || `Row ${index + 1}`);
+    const datasets = chartKeys.map((key, idx) => {
+      const color = getSeriesColor(idx);
+      const values = state.primary.rows.map((row) => {
+        const v = toNumber(row[key]);
+        if (v === null) skipped++;
+        return v;
+      });
+      return {
+        label: key,
+        data: values,
+        borderColor: color,
+        backgroundColor: isRadar || isArea ? hexToRgba(color, 0.2) : hexToRgba(color, 0.72),
+        borderWidth: type === 'bar' ? 0 : 2.5,
+        pointRadius: labels.length <= 40 ? 3 : 0,
+        pointHoverRadius: 5,
+        pointBackgroundColor: color,
+        pointBorderColor: '#050809',
+        tension: type === 'line' || isArea || isRadar ? 0.34 : 0,
+        fill: isArea || isRadar,
+        borderRadius: type === 'bar' ? 7 : 0,
+        maxBarThickness: 42,
+      };
+    });
+    return { chartJsType, data: { labels, datasets }, isPieLike, isRadar, isScatter: false, skipped, seriesKeys: chartKeys };
   }
 
   function renderGenerateChart() {
@@ -413,31 +625,35 @@
       return;
     }
     const xKey = xAxisEl.value;
-    const yKey = yAxisEl.value;
-    const type = chartTypeEl.value;
-    if (!xKey || !yKey) { setStatus(statusMessage, 'Choose both X-axis and Y-axis columns.', 'error'); return; }
-    if (xKey === yKey && type !== 'radar') { setStatus(statusMessage, 'X-axis and Y-axis should be different columns.', 'error'); return; }
+    const selectedKeys = getSelectedYKeys();
+    const yKeys = selectedKeys.filter((k) => k !== xKey);
+    const type = state.chartType;
 
-    const labels = [];
-    const values = [];
-    let skipped = 0;
-    state.primary.rows.forEach((row, index) => {
-      const num = toNumber(row[yKey]);
-      if (num === null) { skipped++; return; }
-      const label = String(row[xKey] ?? '').trim() || `Row ${index + 1}`;
-      labels.push(label);
-      values.push(num);
-    });
+    if (!xKey || !yKeys.length) {
+      setStatus(
+        statusMessage,
+        selectedKeys.length
+          ? 'Choose a different X-axis column from the plotted series.'
+          : 'Select at least one numeric column to plot.',
+        'error'
+      );
+      return;
+    }
 
-    const built = buildChartConfig(type, labels, values, xKey, yKey);
-    if (built.isScatter) {
-      if (built.pointsCount === 0) {
-        setStatus(statusMessage, 'Scatter plot needs numeric values in both selected columns.', 'error');
-        destroyChart(); hideChart(); chartTitle.textContent = 'Your graph will appear here'; return;
-      }
-    } else if (!values.length) {
-      setStatus(statusMessage, 'The selected Y-axis column has no numeric values to plot.', 'error');
-      destroyChart(); hideChart(); chartTitle.textContent = 'Your graph will appear here'; return;
+    const built = buildChartConfig(type, xKey, yKeys);
+    const plottedPoints = built.data.datasets.reduce((sum, ds) => sum + ds.data.length, 0);
+    if (!plottedPoints) {
+      setStatus(
+        statusMessage,
+        type === 'scatter'
+          ? 'Scatter plots require numeric values in both X and Y columns.'
+          : 'Selected columns contain no numeric values to plot.',
+        'error'
+      );
+      destroyChart();
+      hideChart();
+      chartTitle.textContent = 'Your graph will appear here';
+      return;
     }
 
     destroyChart();
@@ -447,54 +663,101 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 450 },
+        animation: { duration: 320 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: {
             display: true,
-            position: (built.isPieLike) ? 'bottom' : 'top',
-            labels: { color: '#dbeae7', boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16, font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' } }
+            position: built.isPieLike ? 'bottom' : 'top',
+            align: built.isPieLike ? 'center' : 'end',
+            labels: {
+              color: '#cde0db',
+              boxWidth: 10,
+              boxHeight: 10,
+              usePointStyle: true,
+              pointStyle: 'circle',
+              padding: 16,
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
+            },
           },
-          tooltip: { backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, padding: 10 }
+          tooltip: {
+            backgroundColor: 'rgba(8, 14, 15, 0.96)',
+            titleColor: '#f8fbfa',
+            bodyColor: '#cfe0dc',
+            borderColor: 'rgba(110, 231, 183, 0.28)',
+            borderWidth: 1,
+            padding: 12,
+            cornerRadius: 10,
+          },
         },
-        scales: (built.isPieLike || built.isRadar) ? (built.isRadar ? {
-          r: {
-            angleLines: { color: 'rgba(255,255,255,0.08)' },
-            grid: { color: 'rgba(255,255,255,0.08)' },
-            pointLabels: { color: '#d7e7e3', font: { family: "'DM Sans', sans-serif", size: 12 } },
-            ticks: { color: '#c7d8d4', backdropColor: 'transparent' }
-          }
-        } : {}) : {
-          x: {
-            type: built.isScatter ? 'linear' : 'category',
-            ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.06)', drawBorder: false },
-            border: { display: false },
-            title: built.isScatter ? { display: true, text: xKey, color: '#cfe2dd' } : undefined
-          },
-          y: {
-            ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } },
-            grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false },
-            border: { display: false },
-            beginAtZero: type === 'bar' || isArea,
-            title: built.isScatter ? { display: true, text: yKey, color: '#cfe2dd' } : undefined
-          }
-        }
-      }
+        scales: built.isPieLike
+          ? {}
+          : built.isRadar
+            ? {
+                r: {
+                  angleLines: { color: 'rgba(255,255,255,0.08)' },
+                  grid: { color: 'rgba(255,255,255,0.08)' },
+                  pointLabels: { color: '#b9ccc7', font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 } },
+                  ticks: { color: '#8fa6a0', backdropColor: 'transparent' },
+                },
+              }
+            : {
+                x: {
+                  type: built.isScatter ? 'linear' : 'category',
+                  ticks: {
+                    color: '#8fa6a0',
+                    maxRotation: 0,
+                    autoSkip: true,
+                    maxTicksLimit: 12,
+                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                  },
+                  grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
+                  border: { display: false },
+                  title: built.isScatter ? { display: true, text: xKey, color: '#cde0db' } : undefined,
+                },
+                y: {
+                  ticks: { color: '#8fa6a0', font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                  grid: { color: 'rgba(255, 255, 255, 0.06)', drawBorder: false },
+                  border: { display: false },
+                  beginAtZero: type === 'bar' || type === 'area',
+                  title: built.isScatter ? { display: true, text: 'Values', color: '#cde0db' } : undefined,
+                },
+              },
+      },
     });
 
     showChart();
-    chartTitle.textContent = built.isScatter ? `${yKey} vs ${xKey}` : `${yKey} by ${xKey}`;
-    if (!built.isScatter && skipped > 0) {
-      setStatus(statusMessage, `Graph rendered. Skipped ${skipped} row${skipped === 1 ? '' : 's'} with non-numeric "${yKey}" values.`, 'success');
-    } else {
-      setStatus(statusMessage, 'Graph rendered successfully.', 'success');
-    }
+    chartTitle.textContent = built.isScatter
+      ? `${built.seriesKeys.join(', ')} vs ${xKey}`
+      : `${built.seriesKeys.join(', ')} by ${xKey}`;
+    setStatus(
+      statusMessage,
+      built.skipped
+        ? `Rendered ${built.seriesKeys.length} series (${built.skipped} skipped cells).`
+        : `Rendered ${built.seriesKeys.length} series.`,
+      'success'
+    );
   }
 
-  function destroyCompareChart() { if (state.compareChart) { state.compareChart.destroy(); state.compareChart = null; } }
-  function showCompareChart() { compareChartEmpty.style.display = 'none'; compareChartWrap.classList.add('active'); }
-  function hideCompareChart() { compareChartEmpty.style.display = 'flex'; compareChartWrap.classList.remove('active'); }
+  function destroyCompareChart() {
+    if (state.compareChart) {
+      state.compareChart.destroy();
+      state.compareChart = null;
+    }
+    exportCompareBtn.disabled = true;
+  }
+
+  function showCompareChart() {
+    compareChartEmpty.style.display = 'none';
+    compareChartWrap.classList.add('active');
+    exportCompareBtn.disabled = false;
+  }
+
+  function hideCompareChart() {
+    compareChartEmpty.style.display = 'flex';
+    compareChartWrap.classList.remove('active');
+    exportCompareBtn.disabled = true;
+  }
 
   function commonHeaders() {
     if (!hasPrimary() || !hasSecondary()) return [];
@@ -505,7 +768,7 @@
   function configureCompareControls() {
     updateSecondaryUI();
     summaryMatched.textContent = '0';
-    compareRowCountChip.textContent = '0 matched rows';
+    compareRowCountChip.textContent = '0 matched keys';
 
     if (!hasPrimary() || !hasSecondary()) {
       populateSelect(compareKeyEl, [], 'Upload both files first', '');
@@ -523,8 +786,10 @@
     if (!common.length) {
       populateSelect(compareKeyEl, [], 'No common columns found', '');
       populateSelect(compareValueEl, [], 'No common columns found', '');
-      compareKeyEl.disabled = true; compareValueEl.disabled = true; renderCompareBtn.disabled = true;
-      setStatus(compareStatusMessage, 'These files have no common column names to compare.', 'error');
+      compareKeyEl.disabled = true;
+      compareValueEl.disabled = true;
+      renderCompareBtn.disabled = true;
+      setStatus(compareStatusMessage, 'These files have no shared column names to compare.', 'error');
       return;
     }
 
@@ -532,16 +797,27 @@
     const numericB = new Set(detectNumericColumns(state.secondary.headers, state.secondary.rows));
     const numericCommon = common.filter((h) => numericA.has(h) && numericB.has(h));
 
-    const defaultKey = common.includes('Month') ? 'Month' : (common.includes('Date') ? 'Date' : common[0]);
+    const defaultKey = common.includes('Month') ? 'Month' : common.includes('Date') ? 'Date' : common[0];
     const valueOptions = numericCommon.length ? numericCommon : common.filter((h) => h !== defaultKey);
     const defaultValue = valueOptions[0] || common.find((h) => h !== defaultKey) || common[0];
 
     populateSelect(compareKeyEl, common, 'Select a key column', defaultKey);
-    populateSelect(compareValueEl, valueOptions.length ? valueOptions : common, numericCommon.length ? 'Select a numeric column' : 'Select a column to compare', defaultValue);
+    populateSelect(
+      compareValueEl,
+      valueOptions.length ? valueOptions : common,
+      numericCommon.length ? 'Select a numeric column' : 'Select a column to compare',
+      defaultValue
+    );
     compareKeyEl.disabled = false;
     compareValueEl.disabled = false;
     renderCompareBtn.disabled = false;
-    setStatus(compareStatusMessage, numericCommon.length ? 'Ready to compare. Pick a key and a value column.' : 'No shared numeric columns detected. Non-numeric values will be skipped.', numericCommon.length ? 'success' : 'error');
+    setStatus(
+      compareStatusMessage,
+      numericCommon.length
+        ? 'Ready to compare.'
+        : 'No shared numeric columns detected. Non-numeric values will be skipped.',
+      numericCommon.length ? 'success' : 'error'
+    );
   }
 
   function aggregateByKey(rows, key, valueKey) {
@@ -553,7 +829,8 @@
       if (num === null) return;
       if (!map.has(rawKey)) map.set(rawKey, { sum: 0, count: 0 });
       const entry = map.get(rawKey);
-      entry.sum += num; entry.count += 1;
+      entry.sum += num;
+      entry.count += 1;
     });
     const out = new Map();
     map.forEach((v, k) => out.set(k, v.sum / v.count));
@@ -561,12 +838,24 @@
   }
 
   function renderCompareChart() {
-    if (!hasPrimary()) { setStatus(compareStatusMessage, 'Upload File A first.', 'error'); return; }
-    if (!hasSecondary()) { setStatus(compareStatusMessage, 'Upload a second CSV file to compare.', 'error'); return; }
+    if (!hasPrimary()) {
+      setStatus(compareStatusMessage, 'Upload File A first.', 'error');
+      return;
+    }
+    if (!hasSecondary()) {
+      setStatus(compareStatusMessage, 'Upload File B to compare.', 'error');
+      return;
+    }
     const key = compareKeyEl.value;
     const valueKey = compareValueEl.value;
-    if (!key || !valueKey) { setStatus(compareStatusMessage, 'Select both a key and a value column.', 'error'); return; }
-    if (key === valueKey) { setStatus(compareStatusMessage, 'Key and value columns should be different.', 'error'); return; }
+    if (!key || !valueKey) {
+      setStatus(compareStatusMessage, 'Select both a key and a metric column.', 'error');
+      return;
+    }
+    if (key === valueKey) {
+      setStatus(compareStatusMessage, 'Key and metric columns must be different.', 'error');
+      return;
+    }
 
     const mapA = aggregateByKey(state.primary.rows, key, valueKey);
     const mapB = aggregateByKey(state.secondary.rows, key, valueKey);
@@ -574,52 +863,149 @@
     const seen = new Set();
     [...state.primary.rows, ...state.secondary.rows].forEach((row) => {
       const k = String(row[key] ?? '').trim();
-      if (k && (mapA.has(k) || mapB.has(k)) && !seen.has(k)) { seen.add(k); labels.push(k); }
+      if (k && (mapA.has(k) || mapB.has(k)) && !seen.has(k)) {
+        seen.add(k);
+        labels.push(k);
+      }
     });
 
-    const valuesA = labels.map((k) => mapA.has(k) ? mapA.get(k) : null);
-    const valuesB = labels.map((k) => mapB.has(k) ? mapB.get(k) : null);
+    const valuesA = labels.map((k) => (mapA.has(k) ? mapA.get(k) : null));
+    const valuesB = labels.map((k) => (mapB.has(k) ? mapB.get(k) : null));
     const matched = labels.filter((k) => mapA.has(k) && mapB.has(k)).length;
 
     if (!labels.length) {
-      setStatus(compareStatusMessage, 'No comparable numeric data found for the selected columns.', 'error');
-      destroyCompareChart(); hideCompareChart();
+      setStatus(compareStatusMessage, 'No comparable numeric values found.', 'error');
+      destroyCompareChart();
+      hideCompareChart();
       compareChartTitle.textContent = 'Comparison graph will appear here';
-      summaryMatched.textContent = '0'; compareRowCountChip.textContent = '0 matched rows';
+      summaryMatched.textContent = '0';
+      compareRowCountChip.textContent = '0 matched keys';
       return;
     }
 
+    const isBar = state.compareChartType === 'bar';
     destroyCompareChart();
     state.compareChart = new Chart(compareChartCanvas.getContext('2d'), {
-      type: 'bar',
+      type: state.compareChartType,
       data: {
         labels,
         datasets: [
-          { label: state.primary.name || 'File A', data: valuesA, backgroundColor: 'rgba(139, 231, 202, 0.62)', borderColor: 'rgba(139, 231, 202, 0.95)', borderWidth: 1.5, borderRadius: 7, maxBarThickness: 52 },
-          { label: state.secondary.name || 'File B', data: valuesB, backgroundColor: 'rgba(240, 201, 173, 0.58)', borderColor: 'rgba(240, 201, 173, 0.95)', borderWidth: 1.5, borderRadius: 7, maxBarThickness: 52 }
-        ]
+          {
+            label: state.primary.name || 'File A',
+            data: valuesA,
+            backgroundColor: isBar ? 'rgba(110, 231, 183, 0.72)' : 'rgba(110, 231, 183, 0.14)',
+            borderColor: '#6ee7b7',
+            borderWidth: isBar ? 0 : 2.5,
+            borderRadius: isBar ? 7 : 0,
+            maxBarThickness: 42,
+            tension: 0.34,
+            pointRadius: 3,
+            fill: !isBar,
+          },
+          {
+            label: state.secondary.name || 'File B',
+            data: valuesB,
+            backgroundColor: isBar ? 'rgba(240, 201, 173, 0.7)' : 'rgba(240, 201, 173, 0.12)',
+            borderColor: '#f0c9ad',
+            borderWidth: isBar ? 0 : 2.5,
+            borderRadius: isBar ? 7 : 0,
+            maxBarThickness: 42,
+            tension: 0.34,
+            pointRadius: 3,
+            fill: !isBar,
+          },
+        ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: { duration: 450 },
+        animation: { duration: 360 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { display: true, position: 'top', labels: { color: '#dbeae7', boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'circle', padding: 16, font: { family: "'DM Sans', sans-serif", size: 13, weight: '500' } } },
-          tooltip: { backgroundColor: 'rgba(14, 28, 29, 0.96)', titleColor: '#f1f7f6', bodyColor: '#d6e7e3', borderColor: 'rgba(255,255,255,0.12)', borderWidth: 1, padding: 10 }
+          legend: {
+            display: true,
+            position: 'top',
+            align: 'end',
+            labels: {
+              color: '#cde0db',
+              boxWidth: 10,
+              boxHeight: 10,
+              usePointStyle: true,
+              pointStyle: 'circle',
+              padding: 16,
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
+            },
+          },
+          tooltip: {
+            backgroundColor: 'rgba(8, 14, 15, 0.96)',
+            titleColor: '#f8fbfa',
+            bodyColor: '#cfe0dc',
+            borderColor: 'rgba(110, 231, 183, 0.28)',
+            borderWidth: 1,
+            padding: 12,
+            cornerRadius: 10,
+          },
         },
         scales: {
-          x: { ticks: { color: '#c7d8d4', maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.05)', drawBorder: false }, border: { display: false } },
-          y: { ticks: { color: '#c7d8d4', font: { family: "'DM Sans', sans-serif", size: 12 } }, grid: { color: 'rgba(255,255,255,0.08)', drawBorder: false }, border: { display: false }, beginAtZero: true }
-        }
-      }
+          x: {
+            ticks: { color: '#8fa6a0', maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { family: "'JetBrains Mono', monospace", size: 11 } },
+            grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
+            border: { display: false },
+          },
+          y: {
+            ticks: { color: '#8fa6a0', font: { family: "'JetBrains Mono', monospace", size: 11 } },
+            grid: { color: 'rgba(255, 255, 255, 0.06)', drawBorder: false },
+            border: { display: false },
+            beginAtZero: true,
+          },
+        },
+      },
     });
 
     showCompareChart();
     compareChartTitle.textContent = `${valueKey} comparison by ${key}`;
     summaryMatched.textContent = String(matched);
     compareRowCountChip.textContent = `${matched} matched key${matched === 1 ? '' : 's'}`;
-    setStatus(compareStatusMessage, `Comparison ready. Matched ${matched} key${matched === 1 ? '' : 's'} across both files.`, 'success');
+    setStatus(compareStatusMessage, `Matched ${matched} key${matched === 1 ? '' : 's'}.`, 'success');
+  }
+
+  function computeLocalCorrelations(rows, numericCols) {
+    if (numericCols.length < 2) return [];
+    const pairs = [];
+    for (let i = 0; i < numericCols.length; i++) {
+      for (let j = i + 1; j < numericCols.length; j++) {
+        const colA = numericCols[i];
+        const colB = numericCols[j];
+        const xs = [];
+        const ys = [];
+        rows.forEach((r) => {
+          const a = toNumber(r[colA]);
+          const b = toNumber(r[colB]);
+          if (a !== null && b !== null) {
+            xs.push(a);
+            ys.push(b);
+          }
+        });
+        if (xs.length < 2) continue;
+        const meanX = xs.reduce((s, v) => s + v, 0) / xs.length;
+        const meanY = ys.reduce((s, v) => s + v, 0) / ys.length;
+        let num = 0;
+        let denX = 0;
+        let denY = 0;
+        for (let k = 0; k < xs.length; k++) {
+          const dx = xs[k] - meanX;
+          const dy = ys[k] - meanY;
+          num += dx * dy;
+          denX += dx * dx;
+          denY += dy * dy;
+        }
+        const denom = Math.sqrt(denX * denY);
+        if (!denom) continue;
+        pairs.push({ colA, colB, corr: Number((num / denom).toFixed(4)) });
+      }
+    }
+    pairs.sort((a, b) => Math.abs(b.corr) - Math.abs(a.corr));
+    return pairs.slice(0, 6);
   }
 
   function localAnalysis(fileName, headers, rows) {
@@ -627,7 +1013,9 @@
     let missingTotal = 0;
     const missing = headers.map((h) => {
       let miss = 0;
-      rows.forEach((r) => { if (r[h] === undefined || String(r[h]).trim() === '') miss++; });
+      rows.forEach((r) => {
+        if (r[h] === undefined || String(r[h]).trim() === '') miss++;
+      });
       missingTotal += miss;
       return { column: h, missing: miss };
     });
@@ -635,13 +1023,15 @@
     const summary = numericCols.map((col) => {
       const nums = rows.map((r) => toNumber(r[col])).filter((v) => v !== null);
       const count = nums.length;
-      const mean = count ? nums.reduce((a,b) => a+b, 0) / count : 0;
-      const sorted = [...nums].sort((a,b)=>a-b);
+      const mean = count ? nums.reduce((a, b) => a + b, 0) / count : 0;
+      const sorted = [...nums].sort((a, b) => a - b);
       const mid = Math.floor(sorted.length / 2);
       const median = sorted.length ? (sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) : 0;
       const min = sorted.length ? sorted[0] : 0;
       const max = sorted.length ? sorted[sorted.length - 1] : 0;
-      return { column: col, count, mean, median, min, max };
+      const variance = count > 1 ? nums.reduce((s, v) => s + (v - mean) ** 2, 0) / (count - 1) : 0;
+      const std = Math.sqrt(variance);
+      return { column: col, count, mean, median, min, max, std };
     });
 
     return {
@@ -652,7 +1042,7 @@
       missing,
       missingTotal,
       summary,
-      source: 'Local analysis (pandas backend unavailable)',
+      correlations: computeLocalCorrelations(rows, numericCols),
     };
   }
 
@@ -662,11 +1052,12 @@
       statCols.textContent = '0';
       statNumeric.textContent = '0';
       statMissing.textContent = '0';
-      analysisStatus.textContent = 'Upload a CSV to see column stats, missing values, and numeric summaries.';
-      analysisSourceChip.textContent = 'Local analysis';
       summaryBody.innerHTML = '';
       summaryTable.classList.remove('active');
       summaryEmpty.style.display = 'block';
+      correlationsEmpty.hidden = false;
+      correlationsList.hidden = true;
+      correlationsList.innerHTML = '';
       return;
     }
 
@@ -675,98 +1066,148 @@
     statNumeric.textContent = String((analysis.numericColumns || []).length);
     const missingTotal = analysis.missingTotal ?? (analysis.missing || []).reduce((acc, m) => acc + (m.missing || 0), 0);
     statMissing.textContent = String(missingTotal);
-    analysisStatus.textContent = `Analysis ready for ${analysis.name || 'your file'}. ${analysis.summary?.length ? 'Numeric summary generated.' : 'No numeric columns detected for summary stats.'}`;
-    analysisSourceChip.textContent = analysis.source || 'Pandas backend';
 
-    const summary = (analysis.summary || []).slice(0, 8);
+    const summary = (analysis.summary || []).slice(0, 10);
     if (!summary.length) {
       summaryBody.innerHTML = '';
       summaryTable.classList.remove('active');
       summaryEmpty.style.display = 'block';
-      return;
+    } else {
+      const fmt = (n) => (Number.isFinite(Number(n)) ? Number(n).toFixed(2) : String(n ?? '—'));
+      summaryBody.innerHTML = summary
+        .map(
+          (s) => `
+          <tr>
+            <td><strong>${escapeHtml(s.column)}</strong></td>
+            <td>${escapeHtml(s.count)}</td>
+            <td>${escapeHtml(fmt(s.mean))}</td>
+            <td>${escapeHtml(fmt(s.median))}</td>
+            <td>${escapeHtml(fmt(s.min))}</td>
+            <td>${escapeHtml(fmt(s.max))}</td>
+            <td>${escapeHtml(fmt(s.std))}</td>
+          </tr>
+        `
+        )
+        .join('');
+      summaryTable.classList.add('active');
+      summaryEmpty.style.display = 'none';
     }
 
-    summaryBody.innerHTML = summary.map((s) => `
-      <tr>
-        <td>${escapeHtml(s.column)}</td>
-        <td>${escapeHtml(s.count)}</td>
-        <td>${escapeHtml(Number(s.mean).toFixed ? Number(s.mean).toFixed(2) : s.mean)}</td>
-        <td>${escapeHtml(Number(s.min).toFixed ? Number(s.min).toFixed(2) : s.min)}</td>
-        <td>${escapeHtml(Number(s.max).toFixed ? Number(s.max).toFixed(2) : s.max)}</td>
-      </tr>
-    `).join('');
-    summaryTable.classList.add('active');
-    summaryEmpty.style.display = 'none';
+    const corrs = analysis.correlations || [];
+    if (!corrs.length) {
+      correlationsEmpty.hidden = false;
+      correlationsList.hidden = true;
+      correlationsList.innerHTML = '';
+    } else {
+      correlationsEmpty.hidden = true;
+      correlationsList.hidden = false;
+      correlationsList.innerHTML = corrs
+        .map((c) => {
+          const pct = Math.min(100, Math.round(Math.abs(c.corr) * 100));
+          const isNeg = c.corr < 0;
+          return `
+            <div class="corr-card">
+              <div class="corr-pair">
+                <span>${escapeHtml(c.colA)} × ${escapeHtml(c.colB)}</span>
+                <span class="corr-score ${isNeg ? 'negative' : ''}">${c.corr > 0 ? '+' : ''}${c.corr.toFixed(2)}</span>
+              </div>
+              <div class="corr-bar-track">
+                <div class="corr-bar-fill ${isNeg ? 'negative' : ''}" style="width: ${pct}%;"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  async function checkBackendHealth() {
+    const endpoints = ['/api/health', 'http://localhost:5000/api/health'];
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { method: 'GET' });
+        if (res.ok) {
+          engineStatusDot.classList.add('active');
+          engineStatusText.textContent = 'Pandas engine';
+          return;
+        }
+      } catch (_) {}
+    }
+    engineStatusDot.classList.add('warn');
+    engineStatusText.textContent = 'Browser engine';
   }
 
   async function analyzeWithBackend(file) {
     const fd = new FormData();
     fd.append('file', file);
-
     const endpoints = ['/api/analyze', 'http://localhost:5000/api/analyze'];
     let lastErr = null;
-
     for (const url of endpoints) {
       try {
         const res = await fetch(url, { method: 'POST', body: fd });
-        if (!res.ok) {
-          let msg = 'Backend analysis failed.';
-          try { const err = await res.json(); msg = err.error || msg; } catch (_) {}
-          throw new Error(msg);
-        }
+        if (!res.ok) throw new Error('Backend analysis failed.');
         const data = await res.json();
-        data.source = 'Pandas backend';
         data.missingTotal = (data.missing || []).reduce((acc, m) => acc + (m.missing || 0), 0);
         return data;
       } catch (err) {
         lastErr = err;
       }
     }
-    throw lastErr || new Error('Backend analysis unavailable.');
+    throw lastErr || new Error('Backend unavailable');
   }
 
-  async function handlePrimaryFile(file) {
-    readFile(file, async (parsed, originalFile) => {
-      state.primary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: parsed.rawText || '' };
-      updatePrimaryUI(formatFileSize(originalFile.size));
-      configureGenerateControls();
-      destroyChart();
-      hideChart();
-      chartTitle.textContent = 'Ready to visualize';
+  async function applyPrimaryParsed(parsed, originalFile, sizeLabel) {
+    state.primary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: parsed.rawText || '' };
+    updatePrimaryUI(sizeLabel);
+    configureGenerateControls();
+    destroyChart();
+    hideChart();
+    chartTitle.textContent = 'Ready to visualize';
+    setStatus(
+      statusMessage,
+      parsed.trimmed ? 'Loaded first 5,000 rows.' : 'Dataset loaded cleanly.',
+      'success'
+    );
 
-      if (parsed.trimmed) {
-        setStatus(statusMessage, 'File loaded (showing first 5000 rows for performance).', 'success');
-      } else {
-        setStatus(statusMessage, 'File loaded. Choose columns and render a graph.', 'success');
-      }
+    if (xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
 
-      if (xAxisEl.value && yAxisEl.value) renderGenerateChart();
+    try {
+      const fileForApi = originalFile || new File([parsed.rawText || ''], parsed.name, { type: 'text/csv' });
+      const analysis = await analyzeWithBackend(fileForApi);
+      renderAnalysis(analysis);
+    } catch (_) {
+      renderAnalysis(localAnalysis(parsed.name, parsed.headers, parsed.rows));
+    }
 
-      // pandas/backend analysis (fallback to local)
-      try {
-        const analysis = await analyzeWithBackend(file);
-        renderAnalysis(analysis);
-      } catch (err) {
-        const local = localAnalysis(parsed.name, parsed.headers, parsed.rows);
-        renderAnalysis(local);
-        analysisStatus.textContent += ' (Backend unavailable, showing local analysis.)';
-      }
+    configureCompareControls();
+  }
 
-      configureCompareControls();
-    }, (err) => {
-      setStatus(statusMessage, err.message || 'Could not load the CSV file.', 'error');
-    });
+  function handlePrimaryFile(file) {
+    readFile(
+      file,
+      (parsed, originalFile) => applyPrimaryParsed(parsed, originalFile, formatFileSize(originalFile.size)),
+      (err) => setStatus(statusMessage, err.message || 'Could not load the CSV file.', 'error')
+    );
   }
 
   function handleSecondaryFile(file) {
-    readFile(file, (parsed) => {
-      state.secondary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: parsed.rawText || '' };
-      updateSecondaryUI();
-      configureCompareControls();
-      setStatus(compareStatusMessage, 'Second CSV loaded. Ready to compare.', 'success');
-    }, (err) => {
-      setStatus(compareStatusMessage, err.message || 'Could not load the second CSV file.', 'error');
-    });
+    readFile(
+      file,
+      (parsed) => {
+        state.secondary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: parsed.rawText || '' };
+        updateSecondaryUI();
+        configureCompareControls();
+        setStatus(compareStatusMessage, 'Second CSV loaded.', 'success');
+        if (hasPrimary() && compareKeyEl.value && compareValueEl.value) renderCompareChart();
+      },
+      (err) => setStatus(compareStatusMessage, err.message || 'Could not load the second CSV file.', 'error')
+    );
+  }
+
+  function loadSamplePrimary() {
+    const sample = `Month,Revenue,Expenses,Customers\nJan,12000,8000,120\nFeb,15000,9200,145\nMar,18000,10000,168\nApr,14000,9500,132\nMay,21000,11000,190\nJun,24000,12500,220\n`;
+    const parsed = parseFileText(sample, 'sample-revenue.csv');
+    applyPrimaryParsed(parsed, null, '');
   }
 
   function loadSampleSecondary() {
@@ -775,7 +1216,38 @@
     state.secondary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: sample };
     updateSecondaryUI();
     configureCompareControls();
-    setStatus(compareStatusMessage, 'Sample comparison file loaded. You can now compare.', 'success');
+    setStatus(compareStatusMessage, 'Sample comparison CSV loaded.', 'success');
+  }
+
+  function exportCanvasPng(chartInstance, filename) {
+    if (!chartInstance) return;
+    const url = chartInstance.toBase64Image('image/png', 1.0);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function wireDropZone(zone, handler) {
+    if (!zone) return;
+    ['dragenter', 'dragover'].forEach((evt) => {
+      zone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        zone.classList.add('drag-over');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      zone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        zone.classList.remove('drag-over');
+      });
+    });
+    zone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handler(file);
+    });
   }
 
   function resetAll() {
@@ -790,21 +1262,22 @@
     configureGenerateControls();
     configureCompareControls();
     renderAnalysis(null);
+    state.chartType = 'line';
     chartTypeEl.value = 'line';
+    chartTypePicker.querySelectorAll('.chart-type-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.chartType === 'line');
+    });
     chartTitle.textContent = 'Your graph will appear here';
     compareChartTitle.textContent = 'Comparison graph will appear here';
     summaryMatched.textContent = '0';
-    compareRowCountChip.textContent = '0 matched rows';
+    compareRowCountChip.textContent = '0 matched keys';
     setStatus(statusMessage, '');
     setStatus(compareStatusMessage, '');
+    setInsightTab('preview');
     setMode('generate');
   }
 
   function bindEvents() {
-    const onScroll = () => { if (navbar) navbar.classList.toggle('scrolled', window.scrollY > 10); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-
     if (navToggle && navMenu) {
       navToggle.addEventListener('click', () => {
         const isOpen = navMenu.classList.toggle('open');
@@ -812,7 +1285,7 @@
         navToggle.setAttribute('aria-expanded', String(isOpen));
         document.body.classList.toggle('nav-open', isOpen);
       });
-      navMenu.querySelectorAll('a[href]').forEach((link) => {
+      navMenu.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => {
           navMenu.classList.remove('open');
           navToggle.classList.remove('active');
@@ -831,80 +1304,125 @@
       if (file) handleSecondaryFile(file);
     });
 
+    wireDropZone(dropZoneA, handlePrimaryFile);
+    wireDropZone(dropZoneB, handleSecondaryFile);
+
     modeGenerateBtn.addEventListener('click', () => setMode('generate'));
     modeCompareBtn.addEventListener('click', () => {
       setMode('compare');
       configureCompareControls();
     });
 
-    renderBtn.addEventListener('click', renderGenerateChart);
+    insightTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-insight-tab]');
+      if (btn) setInsightTab(btn.dataset.insightTab);
+    });
+
+    loadSamplePrimaryBtn.addEventListener('click', loadSamplePrimary);
     resetBtn.addEventListener('click', resetAll);
-    [chartTypeEl, xAxisEl, yAxisEl].forEach((el) => {
-      el.addEventListener('change', () => {
-        if (hasPrimary() && xAxisEl.value && yAxisEl.value) renderGenerateChart();
-      });
+
+    chartTypePicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('.chart-type-btn');
+      if (!btn) return;
+      const type = btn.dataset.chartType;
+      state.chartType = type;
+      chartTypeEl.value = type;
+      chartTypePicker.querySelectorAll('.chart-type-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
+    });
+
+    xAxisEl.addEventListener('change', () => {
+      if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
+    });
+
+    yAxisPicker.addEventListener('change', () => {
+      updateColumnPickerState();
+      if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
+    });
+
+    selectAllColumnsBtn.addEventListener('click', () => {
+      yAxisPicker.querySelectorAll('input[name="yColumn"]').forEach((i) => { i.checked = true; });
+      updateColumnPickerState();
+      renderGenerateChart();
+    });
+
+    clearColumnsBtn.addEventListener('click', () => {
+      yAxisPicker.querySelectorAll('input[name="yColumn"]').forEach((i) => { i.checked = false; });
+      updateColumnPickerState();
+      destroyChart();
+      hideChart();
+      chartTitle.textContent = 'Select columns to plot';
+      setStatus(statusMessage, 'Select one or more numeric columns to build a chart.', '');
+    });
+
+    renderBtn.addEventListener('click', renderGenerateChart);
+    exportChartBtn.addEventListener('click', () => exportCanvasPng(state.chart, 'grafi-chart.png'));
+
+    previewFilterInput.addEventListener('input', () => {
+      if (hasPrimary()) renderTable(state.primary.headers, state.primary.rows, previewFilterInput.value);
+    });
+
+    compareTypePicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-compare-chart]');
+      if (!btn) return;
+      state.compareChartType = btn.dataset.compareChart;
+      compareTypePicker.querySelectorAll('[data-compare-chart]').forEach((b) => b.classList.toggle('active', b === btn));
+      if (hasPrimary() && hasSecondary() && compareKeyEl.value && compareValueEl.value) renderCompareChart();
     });
 
     renderCompareBtn.addEventListener('click', renderCompareChart);
+    exportCompareBtn.addEventListener('click', () => exportCanvasPng(state.compareChart, 'grafi-comparison.png'));
+
     compareKeyEl.addEventListener('change', () => {
       if (compareValueEl.value === compareKeyEl.value) {
-        const options = Array.from(compareValueEl.options).map(o => o.value).filter(Boolean);
-        const alt = options.find(v => v !== compareKeyEl.value);
+        const opts = Array.from(compareValueEl.options).map((o) => o.value).filter(Boolean);
+        const alt = opts.find((v) => v !== compareKeyEl.value);
         if (alt) compareValueEl.value = alt;
       }
     });
+
     loadSampleCompareBtn.addEventListener('click', () => {
       loadSampleSecondary();
       if (hasPrimary() && compareKeyEl.value && compareValueEl.value) renderCompareChart();
     });
   }
 
-  function loadPendingLandingCSV() {
+  function loadPendingOrSample() {
     try {
       const name = sessionStorage.getItem('grafi_pending_csv_name');
       const text = sessionStorage.getItem('grafi_pending_csv_text');
-      if (!name || !text) return;
-
-      // Clear immediately to avoid reloading on refresh loops
-      sessionStorage.removeItem('grafi_pending_csv_name');
-      sessionStorage.removeItem('grafi_pending_csv_text');
-      sessionStorage.removeItem('grafi_pending_csv_type');
-
-      const parsed = parseFileText(text, name);
-      state.primary = { name: parsed.name, headers: parsed.headers, rows: parsed.rows, rawText: text };
-      updatePrimaryUI('');
-      configureGenerateControls();
-      destroyChart();
-      hideChart();
-      chartTitle.textContent = 'Ready to visualize';
-      setStatus(statusMessage, parsed.trimmed ? 'File loaded from landing page (showing first 5000 rows).' : 'File loaded from landing page. Choose columns and render a graph.', 'success');
-      if (xAxisEl.value && yAxisEl.value) renderGenerateChart();
-
-      // Try backend analysis by creating a File object
-      const file = new File([text], name, { type: 'text/csv' });
-      analyzeWithBackend(file).then(renderAnalysis).catch(() => {
-        const local = localAnalysis(parsed.name, parsed.headers, parsed.rows);
-        renderAnalysis(local);
-        analysisStatus.textContent += ' (Backend unavailable, showing local analysis.)';
-      });
-
-      configureCompareControls();
+      if (name && text) {
+        sessionStorage.removeItem('grafi_pending_csv_name');
+        sessionStorage.removeItem('grafi_pending_csv_text');
+        sessionStorage.removeItem('grafi_pending_csv_type');
+        const parsed = parseFileText(text, name);
+        applyPrimaryParsed(parsed, null, '');
+        return;
+      }
     } catch (err) {
       console.error('Failed to load pending CSV', err);
-      setStatus(statusMessage, 'Could not load the CSV from the landing page. Please upload it again.', 'error');
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('sample') === '1') {
+      loadSamplePrimary();
     }
   }
 
   function init() {
     if (window.Chart) {
-      Chart.defaults.color = '#d7e7e3';
-      Chart.defaults.font.family = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+      Chart.defaults.color = '#9eb3ae';
+      Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
     }
     bindEvents();
     resetAll();
-    loadPendingLandingCSV();
+    checkBackendHealth();
+    loadPendingOrSample();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grafi App — Analyze & Visualize CSV</title>
-  <meta name="description" content="Upload CSV files, analyze data with pandas, and generate charts in Grafi." />
+  <title>Grafi Workspace — Analyze &amp; Visualize CSV</title>
+  <meta name="description" content="Clean CSV analytics and chart workspace by Grafi." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="app-page.js" defer></script>
@@ -17,6 +17,9 @@
     <div class="nav-inner">
       <a class="nav-brand" href="index.html" aria-label="Grafi home">
         <img src="../assets/logo.jpeg" alt="Grafi logo" class="nav-logo" />
+        <span class="nav-brand-text">
+          <span class="nav-brand-name">Grafi</span>
+        </span>
       </a>
 
       <button class="nav-toggle" id="navToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navMenu">
@@ -24,12 +27,12 @@
       </button>
 
       <nav class="nav-menu" id="navMenu" aria-label="Primary navigation">
-        <a class="nav-link" href="index.html#features">Features</a>
+        <a class="nav-link" href="index.html">Home</a>
+        <a class="nav-link" href="index.html#features">Capabilities</a>
         <a class="nav-link" href="index.html#about">About</a>
-        <a class="nav-link" href="index.html#how-it-works">How to use</a>
-        <label class="nav-btn nav-btn-primary" for="csvInputA">
-          <span>Upload CSV</span>
-        </label>
+        <div class="nav-actions">
+          <label class="btn btn-primary btn-sm" for="csvInputA">Upload CSV</label>
+        </div>
       </nav>
     </div>
   </header>
@@ -38,270 +41,314 @@
   <input type="file" id="csvInputB" accept=".csv,text/csv" hidden />
 
   <main class="app-main">
-    <section class="app-hero">
-      <div class="container app-hero-inner">
-        <div>
-          <p class="eyebrow">Grafi Workspace</p>
-          <h1 class="app-title">Analyze your CSV and build graphs.</h1>
-          <p class="app-subtitle">Upload a CSV, get quick insights powered by pandas, and generate charts in multiple styles. You can also add a second CSV for comparison.</p>
+    <div class="container">
+      <!-- ==================== CLEAN TOP BAR ==================== -->
+      <section class="ws-topbar">
+        <div class="ws-title-wrap">
+          <h1 class="ws-title">Workspace</h1>
+          <div class="status-pill" id="engineStatusPill">
+            <span class="status-dot" id="engineStatusDot"></span>
+            <span id="engineStatusText">Checking engine...</span>
+          </div>
+          <div class="status-pill" id="workspaceFileStatus">
+            <span class="status-dot" id="workspaceStatusDot"></span>
+            <span id="workspaceStatusText">No CSV loaded</span>
+          </div>
         </div>
-        <div class="app-hero-actions">
-          <label class="btn btn-primary" for="csvInputA">
-            <span>Upload CSV</span>
-          </label>
-          <label class="btn btn-ghost" for="csvInputB">
-            <span>Add another CSV</span>
-          </label>
+
+        <div class="ws-controls-bar">
+          <div class="workspace-mode-switch" role="tablist" aria-label="Workspace mode">
+            <button class="mode-tab active" id="modeGenerateBtn" type="button" role="tab" aria-selected="true" data-mode="generate">Single Graph</button>
+            <button class="mode-tab" id="modeCompareBtn" type="button" role="tab" aria-selected="false" data-mode="compare">Compare CSVs</button>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="loadSamplePrimaryBtn" type="button">Sample CSV</button>
+          <button class="btn btn-ghost btn-sm" id="resetBtn" type="button">Reset</button>
+        </div>
+      </section>
+
+      <!-- ==================== COMPACT DROP STRIP ==================== -->
+      <div class="ws-upload-bar" id="wsUploadBar">
+        <div class="upload-card" id="dropZoneA">
+          <div class="upload-card-info">
+            <span class="compare-file-label" id="fileALabel">Dataset</span>
+            <span class="compare-file-name" id="fileAName">Drop a .csv file here or choose a file</span>
+            <span class="compare-file-meta" id="fileAMeta">Up to 10 MB · 5,000 rows</span>
+          </div>
+          <label class="btn btn-secondary btn-sm" for="csvInputA">Choose CSV</label>
+        </div>
+
+        <div class="upload-card" id="dropZoneB" hidden>
+          <div class="upload-card-info">
+            <span class="compare-file-label">Compare File B</span>
+            <span class="compare-file-name" id="fileBName">Drop second .csv to compare</span>
+            <span class="compare-file-meta" id="fileBMeta">Match shared keys against File A</span>
+          </div>
+          <label class="btn btn-outline btn-sm" for="csvInputB">Add File B</label>
         </div>
       </div>
-    </section>
 
-    <section class="section section-workspace app-workspace-section">
-      <div class="container">
-        <div class="section-head section-head-row">
-          <div>
-            <p class="eyebrow">Data workspace</p>
-            <h2 class="section-title" style="margin-bottom:8px;">Build and compare visualizations</h2>
-            <p class="section-subtitle">Your file is analyzed in the browser for charting, and the backend (Flask + pandas) provides dataset analysis when available.</p>
-          </div>
-          <div class="workspace-file-status" id="workspaceFileStatus">
-            <span class="status-dot" id="workspaceStatusDot"></span>
-            <span id="workspaceStatusText">No CSV uploaded yet</span>
-          </div>
-        </div>
-
-        <div class="workspace-mode-switch" role="tablist" aria-label="Workspace mode">
-          <button class="mode-tab active" id="modeGenerateBtn" type="button" data-mode="generate"> <span class="mode-tab-num">01</span><span>Generate graph</span></button>
-          <button class="mode-tab" id="modeCompareBtn" type="button" data-mode="compare"> <span class="mode-tab-num">02</span><span>Compare CSVs</span></button>
-        </div>
-
-        <div class="app-upload-strip">
-          <div class="app-upload-card">
-            <div class="compare-file-top">
-              <span class="compare-file-label">File A (Primary)</span>
-              <span class="file-badge" id="fileABadge">No file</span>
-            </div>
-            <p class="compare-file-name" id="fileAName">No CSV uploaded yet.</p>
-            <p class="compare-file-meta" id="fileAMeta">Upload a CSV to analyze and visualize it.</p>
-            <label class="btn btn-secondary upload-btn-secondary" for="csvInputA"><span>Choose CSV</span></label>
-          </div>
-          <div class="app-upload-card">
-            <div class="compare-file-top">
-              <span class="compare-file-label">File B (Optional)</span>
-              <span class="file-badge" id="fileBBadge">No file</span>
-            </div>
-            <p class="compare-file-name" id="fileBName">No second CSV added.</p>
-            <p class="compare-file-meta" id="fileBMeta">Add another CSV to compare datasets.</p>
-            <label class="btn btn-secondary upload-btn-secondary" for="csvInputB"><span>Add another CSV</span></label>
-          </div>
-        </div>
-
-        <div class="workspace-panel" id="generatePanel">
-          <div class="workspace-grid">
-            <div class="panel panel-controls">
-              <div class="panel-header">
-                <div>
-                  <p class="panel-label">Chart settings</p>
-                  <h3 class="panel-title">Configure your graph</h3>
-                </div>
-                <span class="file-badge" id="genFileBadge">No file</span>
+      <!-- ==================== SINGLE GRAPH VIEW ==================== -->
+      <div class="workspace-panel" id="generatePanel">
+        <div class="workspace-grid">
+          <aside class="panel">
+            <div class="panel-header">
+              <div>
+                <p class="panel-label">Builder</p>
+                <h2 class="panel-title">Chart Controls</h2>
               </div>
-
-              <p class="panel-note" id="genFileMeta">Upload a CSV to get started.</p>
-              <div class="divider"></div>
-
-              <div class="controls-grid">
-                <div class="field">
-                  <label class="field-label" for="chartType">Chart type</label>
-                  <div class="select-wrap">
-                    <select id="chartType" class="field-input">
-                      <option value="line">Line chart</option>
-                      <option value="bar">Bar chart</option>
-                      <option value="area">Area chart</option>
-                      <option value="scatter">Scatter plot</option>
-                      <option value="pie">Pie chart</option>
-                      <option value="doughnut">Doughnut chart</option>
-                      <option value="radar">Radar chart</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label class="field-label" for="xAxis">X-axis (labels)</label>
-                  <div class="select-wrap">
-                    <select id="xAxis" class="field-input" disabled>
-                      <option value="">Upload a file first</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="field field-full">
-                  <label class="field-label" for="yAxis">Y-axis (values)</label>
-                  <div class="select-wrap">
-                    <select id="yAxis" class="field-input" disabled>
-                      <option value="">Upload a file first</option>
-                    </select>
-                  </div>
-                  <p class="field-hint">For scatter charts, choose numeric columns for both axes for best results.</p>
-                </div>
-              </div>
-
-              <div class="controls-actions">
-                <button class="btn btn-primary" id="renderBtn" type="button" disabled><span>Render graph</span></button>
-                <button class="btn btn-ghost" id="resetBtn" type="button">Reset</button>
-              </div>
-              <p class="status-message" id="statusMessage" role="status" aria-live="polite"></p>
             </div>
 
-            <div class="panel panel-chart">
-              <div class="panel-header">
-                <div>
-                  <p class="panel-label">Visualization</p>
-                  <h3 class="panel-title" id="chartTitle">Your graph will appear here</h3>
-                </div>
-                <div class="chart-meta">
-                  <span class="meta-chip" id="rowCountChip">0 rows</span>
-                  <span class="meta-chip" id="columnCountChip">0 columns</span>
+            <div class="controls-stack">
+              <div class="field">
+                <span class="field-label">Chart type</span>
+                <input type="hidden" id="chartType" value="line" />
+                <div class="chart-type-grid" id="chartTypePicker" role="group" aria-label="Chart type">
+                  <button class="chart-type-btn active" type="button" data-chart-type="line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 18 9 12l4 3 7-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Line</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="bar">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6 19v-6m6 6V7m6 12v-9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span>Bar</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="area">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 18 9 11l4 3 7-8v12H4Z" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span>Area</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="scatter">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="7" cy="15" r="2" fill="currentColor"/><circle cx="11" cy="9" r="2" fill="currentColor"/><circle cx="16" cy="13" r="2" fill="currentColor"/><circle cx="18" cy="7" r="2" fill="currentColor"/></svg>
+                    <span>Scatter</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="pie">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9h-9V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                    <span>Pie</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="doughnut">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.7"/></svg>
+                    <span>Donut</span>
+                  </button>
+                  <button class="chart-type-btn" type="button" data-chart-type="radar">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><polygon points="12,3 20,9 17,19 7,19 4,9" stroke="currentColor" stroke-width="1.7" fill="currentColor" fill-opacity="0.14"/></svg>
+                    <span>Radar</span>
+                  </button>
                 </div>
               </div>
 
-              <div class="chart-card">
-                <div class="chart-empty" id="chartEmpty">
-                  <div class="chart-empty-icon" aria-hidden="true">
-                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M4 19h16M7 15l3-3 3 2 4-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 8h2v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </div>
-                  <p class="chart-empty-title">No graph yet</p>
-                  <p class="chart-empty-text">Upload a CSV and choose columns to generate a graph.</p>
-                </div>
-                <div class="chart-wrap" id="chartWrap">
-                  <canvas id="chartCanvas" aria-label="Generated chart" role="img"></canvas>
+              <div class="field">
+                <label class="field-label" for="xAxis">X-axis (labels)</label>
+                <div class="select-wrap">
+                  <select id="xAxis" class="field-input" disabled>
+                    <option value="">Upload a file first</option>
+                  </select>
                 </div>
               </div>
 
-              <div class="preview-block">
-                <div class="preview-header">
-                  <div>
-                    <h4 class="preview-title">Data preview</h4>
-                    <p class="preview-sub" id="previewSub">Showing the first rows of your file</p>
-                  </div>
+              <div class="field">
+                <div class="column-picker-heading">
+                  <span class="field-label">Values to plot</span>
+                  <span class="selected-column-count" id="selectedColumnCount">0 selected</span>
                 </div>
+                <div class="column-picker-actions">
+                  <button class="text-action" id="selectAllColumnsBtn" type="button" disabled>Select all</button>
+                  <span aria-hidden="true">·</span>
+                  <button class="text-action" id="clearColumnsBtn" type="button" disabled>Clear</button>
+                </div>
+                <div class="column-picker" id="yAxisPicker" role="group" aria-label="Numeric columns to plot">
+                  <p class="column-picker-empty">Upload a CSV to select columns.</p>
+                </div>
+              </div>
+
+              <button class="btn btn-primary" id="renderBtn" type="button" disabled>Render Graph</button>
+            </div>
+            <p class="status-message" id="statusMessage" role="status" aria-live="polite"></p>
+          </aside>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <p class="panel-label">Visualization</p>
+                <h2 class="panel-title" id="chartTitle">Your graph will appear here</h2>
+              </div>
+              <div class="chart-meta">
+                <span class="meta-chip" id="rowCountChip">0 rows</span>
+                <span class="meta-chip" id="columnCountChip">0 cols</span>
+                <button class="btn btn-outline btn-sm" id="exportChartBtn" type="button" disabled>Export PNG</button>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div class="chart-empty" id="chartEmpty">
+                <div class="chart-empty-icon" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 19h16M7 15l3-3 3 2 4-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 8h2v2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+                <p class="chart-empty-title">Ready for data</p>
+                <p class="chart-empty-text">Drop a CSV above or click "Sample CSV" to render immediately.</p>
+              </div>
+              <div class="chart-wrap" id="chartWrap">
+                <canvas id="chartCanvas" aria-label="Generated chart" role="img"></canvas>
+              </div>
+            </div>
+
+            <!-- Compact KPI Strip -->
+            <div class="ws-kpi-strip">
+              <div class="summary-card">
+                <p class="summary-label">Rows</p>
+                <p class="summary-value" id="statRows">0</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-label">Columns</p>
+                <p class="summary-value" id="statCols">0</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-label">Numeric</p>
+                <p class="summary-value" id="statNumeric">0</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-label">Missing cells</p>
+                <p class="summary-value" id="statMissing">0</p>
+              </div>
+            </div>
+
+            <!-- Clean Tabbed Insights -->
+            <div class="ws-tabs-panel">
+              <div class="ws-tabs-bar">
+                <div class="mini-toggle-group" id="insightTabs" role="tablist" aria-label="Dataset insights">
+                  <button class="mini-toggle active" type="button" role="tab" aria-selected="true" data-insight-tab="preview">Data Preview</button>
+                  <button class="mini-toggle" type="button" role="tab" aria-selected="false" data-insight-tab="stats">Statistics</button>
+                  <button class="mini-toggle" type="button" role="tab" aria-selected="false" data-insight-tab="correlations">Correlations</button>
+                </div>
+
+                <input type="search" id="previewFilterInput" class="field-input" style="width: min(220px, 100%); height: 34px; padding: 0 11px;" placeholder="Filter rows..." disabled />
+              </div>
+
+              <div id="insightPreviewPane">
                 <div class="table-wrap">
-                  <div class="table-empty" id="tableEmpty">No data loaded.</div>
+                  <div class="table-empty" id="tableEmpty">No data loaded yet.</div>
                   <table class="data-table" id="dataTable">
                     <thead id="tableHead"></thead>
                     <tbody id="tableBody"></tbody>
                   </table>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        <div class="workspace-panel" id="comparePanel" hidden>
-          <div class="workspace-grid">
-            <div class="panel panel-controls">
-              <div class="panel-header">
-                <div>
-                  <p class="panel-label">Comparison setup</p>
-                  <h3 class="panel-title">Compare two CSV files</h3>
+              <div id="insightStatsPane" hidden>
+                <div class="table-wrap">
+                  <div class="table-empty" id="summaryEmpty">Upload a CSV with numeric columns to inspect summary statistics.</div>
+                  <table class="data-table" id="summaryTable">
+                    <thead>
+                      <tr>
+                        <th>Column</th>
+                        <th>Count</th>
+                        <th>Mean</th>
+                        <th>Median</th>
+                        <th>Min</th>
+                        <th>Max</th>
+                        <th>Std Dev</th>
+                      </tr>
+                    </thead>
+                    <tbody id="summaryBody"></tbody>
+                  </table>
                 </div>
               </div>
-              <p class="panel-note">Upload File A and File B, then choose a shared key and numeric value to compare.</p>
-              <div class="divider"></div>
-              <div class="controls-grid">
-                <div class="field">
-                  <label class="field-label" for="compareKey">Comparison key (label)</label>
-                  <div class="select-wrap">
-                    <select id="compareKey" class="field-input" disabled>
-                      <option value="">Upload both files first</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field">
-                  <label class="field-label" for="compareValue">Value to compare</label>
-                  <div class="select-wrap">
-                    <select id="compareValue" class="field-input" disabled>
-                      <option value="">Upload both files first</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-              <div class="controls-actions">
-                <button class="btn btn-primary" id="renderCompareBtn" type="button" disabled><span>Compare files</span></button>
-                <button class="btn btn-ghost" id="loadSampleCompareBtn" type="button">Use sample for File B</button>
-              </div>
-              <p class="status-message" id="compareStatusMessage" role="status" aria-live="polite"></p>
-            </div>
 
-            <div class="panel panel-chart">
-              <div class="panel-header">
-                <div>
-                  <p class="panel-label">Comparison result</p>
-                  <h3 class="panel-title" id="compareChartTitle">Comparison graph will appear here</h3>
+              <div id="insightCorrelationsPane" hidden>
+                <div id="correlationsEmpty" class="table-empty" style="border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; background: rgba(4,7,8,0.68);">
+                  Upload a CSV with at least two numeric columns to view Pearson correlations.
                 </div>
-                <div class="chart-meta">
-                  <span class="meta-chip" id="compareRowCountChip">0 matched rows</span>
-                </div>
-              </div>
-              <div class="chart-card">
-                <div class="chart-empty" id="compareChartEmpty">
-                  <div class="chart-empty-icon" aria-hidden="true">
-                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M7 7h4v10H7V7Zm6 4h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 19h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                  </div>
-                  <p class="chart-empty-title">No comparison yet</p>
-                  <p class="chart-empty-text">Upload a second CSV, choose a key and value, then compare.</p>
-                </div>
-                <div class="chart-wrap" id="compareChartWrap">
-                  <canvas id="compareChartCanvas" aria-label="Comparison chart" role="img"></canvas>
-                </div>
-              </div>
-              <div class="compare-summary">
-                <div class="summary-card"><p class="summary-label">File A rows</p><p class="summary-value" id="summaryRowsA">0</p></div>
-                <div class="summary-card"><p class="summary-label">File B rows</p><p class="summary-value" id="summaryRowsB">0</p></div>
-                <div class="summary-card"><p class="summary-label">Matched keys</p><p class="summary-value" id="summaryMatched">0</p></div>
+                <div id="correlationsList" class="correlations-list" hidden></div>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div class="analysis-grid">
-          <div class="panel analysis-panel">
-            <div class="panel-header">
-              <div>
-                <p class="panel-label">Pandas analysis</p>
-                <h3 class="panel-title">Dataset insights</h3>
-              </div>
-              <span class="meta-chip" id="analysisSourceChip">Local analysis</span>
-            </div>
-            <p class="panel-note" id="analysisStatus">Upload a CSV to see column stats, missing values, and numeric summaries.</p>
-            <div class="analysis-stats" id="analysisStats">
-              <div class="summary-card"><p class="summary-label">Rows</p><p class="summary-value" id="statRows">0</p></div>
-              <div class="summary-card"><p class="summary-label">Columns</p><p class="summary-value" id="statCols">0</p></div>
-              <div class="summary-card"><p class="summary-label">Numeric columns</p><p class="summary-value" id="statNumeric">0</p></div>
-              <div class="summary-card"><p class="summary-label">Missing cells</p><p class="summary-value" id="statMissing">0</p></div>
-            </div>
-          </div>
-
-          <div class="panel analysis-panel">
-            <div class="panel-header">
-              <div>
-                <p class="panel-label">Numeric summary</p>
-                <h3 class="panel-title">Column statistics</h3>
-              </div>
-            </div>
-            <div class="table-wrap analysis-table-wrap">
-              <div class="table-empty" id="summaryEmpty">No numeric summary yet.</div>
-              <table class="data-table" id="summaryTable">
-                <thead>
-                  <tr><th>Column</th><th>Count</th><th>Mean</th><th>Min</th><th>Max</th></tr>
-                </thead>
-                <tbody id="summaryBody"></tbody>
-              </table>
-            </div>
-          </div>
+          </section>
         </div>
       </div>
-    </section>
+
+      <!-- ==================== COMPARE VIEW ==================== -->
+      <div class="workspace-panel" id="comparePanel" hidden>
+        <div class="workspace-grid">
+          <aside class="panel">
+            <div class="panel-header">
+              <div>
+                <p class="panel-label">Comparison</p>
+                <h2 class="panel-title">Align Two CSVs</h2>
+              </div>
+            </div>
+
+            <div class="controls-stack">
+              <div class="field">
+                <span class="field-label">Chart style</span>
+                <div class="mini-toggle-group" id="compareTypePicker" role="group" aria-label="Comparison chart style">
+                  <button class="mini-toggle active" type="button" data-compare-chart="bar">Grouped Bar</button>
+                  <button class="mini-toggle" type="button" data-compare-chart="line">Overlay Line</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="compareKey">Shared key (X-axis)</label>
+                <div class="select-wrap">
+                  <select id="compareKey" class="field-input" disabled>
+                    <option value="">Upload both files first</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="compareValue">Metric to compare</label>
+                <div class="select-wrap">
+                  <select id="compareValue" class="field-input" disabled>
+                    <option value="">Upload both files first</option>
+                  </select>
+                </div>
+              </div>
+
+              <button class="btn btn-primary" id="renderCompareBtn" type="button" disabled>Compare Files</button>
+              <button class="btn btn-ghost btn-sm" id="loadSampleCompareBtn" type="button">Use Sample for File B</button>
+            </div>
+            <p class="status-message" id="compareStatusMessage" role="status" aria-live="polite"></p>
+          </aside>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <p class="panel-label">Comparison Result</p>
+                <h2 class="panel-title" id="compareChartTitle">Comparison graph will appear here</h2>
+              </div>
+              <div class="chart-meta">
+                <span class="meta-chip" id="compareRowCountChip">0 matched keys</span>
+                <button class="btn btn-outline btn-sm" id="exportCompareBtn" type="button" disabled>Export PNG</button>
+              </div>
+            </div>
+
+            <div class="chart-card">
+              <div class="chart-empty" id="compareChartEmpty">
+                <div class="chart-empty-icon" aria-hidden="true">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M7 7h4v10H7V7Zm6 4h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 19h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </div>
+                <p class="chart-empty-title">No comparison yet</p>
+                <p class="chart-empty-text">Upload two CSVs with a shared column, or click "Use Sample for File B".</p>
+              </div>
+              <div class="chart-wrap" id="compareChartWrap">
+                <canvas id="compareChartCanvas" aria-label="Comparison chart" role="img"></canvas>
+              </div>
+            </div>
+
+            <div class="compare-summary">
+              <div class="summary-card">
+                <p class="summary-label">File A rows</p>
+                <p class="summary-value" id="summaryRowsA">0</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-label">File B rows</p>
+                <p class="summary-value" id="summaryRowsB">0</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-label">Matched keys</p>
+                <p class="summary-value" id="summaryMatched">0</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   </main>
 
   <footer class="footer">
@@ -315,10 +362,10 @@
       </div>
       <div class="footer-links">
         <a href="index.html">Home</a>
-        <a href="index.html#features">Features</a>
+        <a href="index.html#features">Capabilities</a>
         <a href="index.html#about">About</a>
       </div>
-      <p class="footer-copy">© 2026 Riko Studio. Built for simple, private data visualization.</p>
+      <p class="footer-copy">© 2026 Riko Studio. Private, effortless CSV visualization.</p>
     </div>
   </footer>
 </body>

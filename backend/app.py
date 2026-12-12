@@ -7,17 +7,32 @@ import pandas as pd
 import numpy as np
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-FRONTEND_DIR = os.path.join(os.path.dirname(BASE_DIR), 'frontend')
-ASSETS_DIR = os.path.join(os.path.dirname(BASE_DIR), 'assets')
+ROOT_DIR = os.path.dirname(BASE_DIR)
+FRONTEND_DIR = os.path.join(ROOT_DIR, "frontend")
+ASSETS_DIR = os.path.join(ROOT_DIR, "assets")
 
 app = Flask(__name__, static_folder=None)
 CORS(app)
 
-# Simple in-memory store for demo purposes
 DATASETS = {}
+MAX_ROWS = 5000
 
 
-def df_to_preview(df, limit=12):
+def _clean_numeric_series(series):
+    """Parse numeric values from strings containing currency symbols, commas, or %."""
+    cleaned = series.astype(str).str.strip().replace(r"[\$€£¥₹%,]", "", regex=True)
+    cleaned = cleaned.replace({"": np.nan, "nan": np.nan, "None": np.nan})
+    return pd.to_numeric(cleaned, errors="coerce")
+
+
+def _missing_count(series):
+    """Count NaN and blank/whitespace-only entries without double counting."""
+    is_na = series.isna()
+    is_blank = (~is_na) & (series.astype(str).str.strip() == "")
+    return int((is_na | is_blank).sum())
+
+
+def df_to_preview(df, limit=15):
     preview = df.head(limit).replace({np.nan: ""})
     return preview.to_dict(orient="records")
 
@@ -25,12 +40,13 @@ def df_to_preview(df, limit=12):
 def detect_columns(df):
     columns = []
     numeric_cols = []
+    total_rows = len(df)
     for col in df.columns:
         series = df[col]
-        # Try numeric conversion
-        converted = pd.to_numeric(series.replace(r'[\$,%,]', '', regex=True), errors='coerce')
-        non_empty = series.replace("", np.nan).dropna()
-        numeric_ratio = float(converted.notna().sum()) / float(len(non_empty)) if len(non_empty) else 0.0
+        missing = _missing_count(series)
+        non_empty_count = total_rows - missing
+        converted = _clean_numeric_series(series)
+        numeric_ratio = float(converted.notna().sum()) / float(non_empty_count) if non_empty_count else 0.0
         is_numeric = numeric_ratio >= 0.7
         col_type = "numeric" if is_numeric else "categorical"
         if is_numeric:
@@ -38,8 +54,8 @@ def detect_columns(df):
         columns.append({
             "name": col,
             "type": col_type,
-            "nonNull": int(series.notna().sum()),
-            "missing": int(series.isna().sum()),
+            "nonNull": int(non_empty_count),
+            "missing": missing,
         })
     return columns, numeric_cols
 
@@ -47,8 +63,7 @@ def detect_columns(df):
 def numeric_summary(df, numeric_cols):
     summary = []
     for col in numeric_cols:
-        series = pd.to_numeric(df[col].replace(r'[\$,%,]', '', regex=True), errors='coerce')
-        clean = series.dropna()
+        clean = _clean_numeric_series(df[col]).dropna()
         if clean.empty:
             continue
         summary.append({
@@ -65,47 +80,46 @@ def numeric_summary(df, numeric_cols):
 
 def missing_values(df):
     out = []
+    total_rows = len(df)
     for col in df.columns:
-        missing = int(df[col].isna().sum()) + int((df[col].astype(str).str.strip() == "").sum())
-        # avoid double counting NaN as empty string in some cases
-        missing = min(missing, len(df))
+        missing = _missing_count(df[col])
         out.append({
             "column": col,
-            "missing": int(df[col].isna().sum()),
-            "missingPercent": round((int(df[col].isna().sum()) / len(df) * 100), 2) if len(df) else 0.0
+            "missing": missing,
+            "missingPercent": round((missing / total_rows * 100), 2) if total_rows else 0.0,
         })
     return out
 
 
+def compute_correlations(df, numeric_cols):
+    if len(numeric_cols) < 2:
+        return []
+    corr_df = pd.DataFrame({col: _clean_numeric_series(df[col]) for col in numeric_cols})
+    corr = corr_df.corr(numeric_only=True)
+    cols = list(corr.columns)
+    pairs = []
+    for i in range(len(cols)):
+        for j in range(i + 1, len(cols)):
+            val = corr.iloc[i, j]
+            if pd.isna(val):
+                continue
+            pairs.append({
+                "colA": cols[i],
+                "colB": cols[j],
+                "corr": round(float(val), 4),
+            })
+    pairs.sort(key=lambda x: abs(x["corr"]), reverse=True)
+    return pairs[:6]
+
+
 def build_analysis(df, name):
-    # Normalize column names
     df = df.copy()
-    df.columns = [str(c).strip() if str(c).strip() else f"Column {i+1}" for i, c in enumerate(df.columns)]
+    df.columns = [str(c).strip() if str(c).strip() else f"Column {i + 1}" for i, c in enumerate(df.columns)]
 
     columns, numeric_cols = detect_columns(df)
     summary = numeric_summary(df, numeric_cols)
     missing = missing_values(df)
-
-    # Correlation (top pairs)
-    corr_pairs = []
-    if len(numeric_cols) >= 2:
-        corr_df = pd.DataFrame()
-        for col in numeric_cols:
-            corr_df[col] = pd.to_numeric(df[col].replace(r'[\$,%,]', '', regex=True), errors='coerce')
-        corr = corr_df.corr(numeric_only=True)
-        cols = list(corr.columns)
-        for i in range(len(cols)):
-            for j in range(i + 1, len(cols)):
-                val = corr.iloc[i, j]
-                if pd.isna(val):
-                    continue
-                corr_pairs.append({
-                    "colA": cols[i],
-                    "colB": cols[j],
-                    "corr": round(float(val), 4)
-                })
-        corr_pairs.sort(key=lambda x: abs(x["corr"]), reverse=True)
-        corr_pairs = corr_pairs[:6]
+    corr_pairs = compute_correlations(df, numeric_cols)
 
     dataset_id = uuid.uuid4().hex[:10]
     DATASETS[dataset_id] = df
@@ -125,6 +139,19 @@ def build_analysis(df, name):
     }
 
 
+def _read_csv_upload(file_storage):
+    raw = file_storage.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    df = pd.read_csv(io.StringIO(text), sep=None, engine="python")
+    if len(df) > MAX_ROWS:
+        df = df.head(MAX_ROWS)
+    df.columns = [str(c).strip() if str(c).strip() else f"Column {i + 1}" for i, c in enumerate(df.columns)]
+    return df
+
+
 @app.get("/api/health")
 def health():
     return jsonify({"ok": True})
@@ -141,25 +168,14 @@ def analyze():
         return jsonify({"error": "Please upload a .csv file."}), 400
 
     try:
-        raw = file.read()
-        # Try utf-8 then fallback
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            text = raw.decode("latin-1")
-        df = pd.read_csv(io.StringIO(text))
-    except Exception as e:
-        return jsonify({"error": f"Could not parse CSV: {str(e)}"}), 400
+        df = _read_csv_upload(file)
+    except Exception as exc:
+        return jsonify({"error": f"Could not parse CSV: {exc}"}), 400
 
     if df.empty:
         return jsonify({"error": "The CSV file is empty."}), 400
 
-    # Limit rows for demo
-    if len(df) > 5000:
-        df = df.head(5000)
-
-    result = build_analysis(df, file.filename)
-    return jsonify(result)
+    return jsonify(build_analysis(df, file.filename))
 
 
 @app.post("/api/compare")
@@ -167,32 +183,20 @@ def compare():
     if "fileA" not in request.files or "fileB" not in request.files:
         return jsonify({"error": "Upload two CSV files as fileA and fileB."}), 400
 
-    def read_df(f):
-        raw = f.read()
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            text = raw.decode("latin-1")
-        df = pd.read_csv(io.StringIO(text))
-        if len(df) > 5000:
-            df = df.head(5000)
-        df.columns = [str(c).strip() if str(c).strip() else f"Column {i+1}" for i, c in enumerate(df.columns)]
-        return df
-
     try:
-        dfA = read_df(request.files["fileA"])
-        dfB = read_df(request.files["fileB"])
-    except Exception as e:
-        return jsonify({"error": f"Could not parse CSV files: {str(e)}"}), 400
+        df_a = _read_csv_upload(request.files["fileA"])
+        df_b = _read_csv_upload(request.files["fileB"])
+    except Exception as exc:
+        return jsonify({"error": f"Could not parse CSV files: {exc}"}), 400
 
-    common = [c for c in dfA.columns if c in set(dfB.columns)]
-    _, numA = detect_columns(dfA)
-    _, numB = detect_columns(dfB)
-    common_numeric = [c for c in common if c in set(numA) and c in set(numB)]
+    common = [c for c in df_a.columns if c in set(df_b.columns)]
+    _, num_a = detect_columns(df_a)
+    _, num_b = detect_columns(df_b)
+    common_numeric = [c for c in common if c in set(num_a) and c in set(num_b)]
 
     return jsonify({
-        "fileA": {"name": request.files["fileA"].filename, "rows": int(len(dfA)), "columns": list(dfA.columns)},
-        "fileB": {"name": request.files["fileB"].filename, "rows": int(len(dfB)), "columns": list(dfB.columns)},
+        "fileA": {"name": request.files["fileA"].filename, "rows": int(len(df_a)), "columns": list(df_a.columns)},
+        "fileB": {"name": request.files["fileB"].filename, "rows": int(len(df_b)), "columns": list(df_b.columns)},
         "commonColumns": common,
         "commonNumericColumns": common_numeric,
     })
@@ -210,9 +214,8 @@ def serve_app_page():
 
 @app.get("/<path:path>")
 def serve_frontend(path):
-    # Serve frontend files (css/js/html) and allow assets via /assets/*
     if path.startswith("assets/"):
-        return send_from_directory(os.path.dirname(ASSETS_DIR), path)
+        return send_from_directory(ROOT_DIR, path)
     return send_from_directory(FRONTEND_DIR, path)
 
 
