@@ -1,7 +1,6 @@
 /**
  * Grafi — Landing Page
- * Curtain-stacking scroll depth, hero spotlight, scroll-triggered reveals,
- * range-triggered typing animation, and CSV handoff to workspace.
+ * Scroll reveals, accessible navigation, and CSV handoff to workspace.
  */
 (() => {
   'use strict';
@@ -10,20 +9,61 @@
   const navToggle = document.getElementById('navToggle');
   const navMenu = document.getElementById('navMenu');
   const landingCsvInput = document.getElementById('landingCsvInput');
-  const heroSection = document.getElementById('home');
-  const heroParallax = document.getElementById('heroParallax');
-  const heroSpotlight = document.getElementById('heroSpotlight');
   const heroDropzone = document.getElementById('heroDropzone');
 
   const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function updateStackStickyOffsets() {
-    if (prefersReducedMotion) return;
-    const vh = window.innerHeight || 800;
-    document.querySelectorAll('.stack-section').forEach((sec) => {
-      const h = sec.offsetHeight || vh;
-      const top = Math.min(0, vh - h);
-      sec.style.setProperty('--sticky-top', `${top}px`);
+  function setupPageLoader() {
+    const loader = document.getElementById('siteLoader');
+    if (!loader) return;
+    const letters = Array.from(loader.querySelectorAll('.loader-letter'));
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const reducedMotion = prefersReducedMotion;
+    const timers = letters.map((letter, index) => window.setInterval(() => {
+      letter.textContent = alphabet[Math.floor(Math.random() * alphabet.length)];
+    }, reducedMotion ? 180 : 72 + index * 9));
+    const loaded = document.readyState === 'complete'
+      ? Promise.resolve()
+      : Promise.race([
+          new Promise((resolve) => window.addEventListener('load', resolve, { once: true })),
+          new Promise((resolve) => window.setTimeout(resolve, 10000)),
+        ]);
+    const fonts = document.fonts && document.fonts.ready
+      ? Promise.race([document.fonts.ready.catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 1400))])
+      : Promise.resolve();
+    const images = Promise.all(Array.from(document.images).map((image) => {
+      if (image.complete && image.naturalWidth) return Promise.resolve();
+      if (typeof image.decode === 'function') return image.decode().catch(() => {});
+      return new Promise((resolve) => {
+        image.addEventListener('load', resolve, { once: true });
+        image.addEventListener('error', resolve, { once: true });
+      });
+    }));
+    const imagesReady = Promise.race([images, new Promise((resolve) => window.setTimeout(resolve, 5000))]);
+    const minimum = new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 500 : 1900));
+
+    Promise.all([loaded, fonts, imagesReady, minimum]).then(() => {
+      letters.forEach((letter, index) => {
+        window.clearInterval(timers[index]);
+        letter.textContent = letter.dataset.final || 'GRAFI'[index];
+        letter.classList.add('is-locked');
+      });
+      document.documentElement.classList.add('loader-ready');
+      const settle = reducedMotion ? 0 : 180;
+      window.setTimeout(() => {
+        document.documentElement.classList.add('loader-opening');
+        window.setTimeout(() => {
+          document.documentElement.classList.remove('site-loading', 'loader-opening', 'loader-ready');
+          document.documentElement.classList.add('site-loaded');
+          loader.setAttribute('aria-hidden', 'true');
+          setupChartStory();
+        }, reducedMotion ? 20 : 880);
+      }, settle * letters.length + 220);
+    }).catch(() => {
+      timers.forEach(window.clearInterval);
+      document.documentElement.classList.remove('site-loading');
+      document.documentElement.classList.add('site-loaded');
+      setupChartStory();
     });
   }
 
@@ -35,6 +75,7 @@
       return;
     }
 
+    document.documentElement.classList.add('reveal-enabled');
     const observer = new IntersectionObserver(
       (entries, obs) => {
         entries.forEach((entry) => {
@@ -49,80 +90,48 @@
     items.forEach((el) => observer.observe(el));
   }
 
-  function runTypewriter(el) {
-    if (el.dataset.typedDone === '1') return;
-    el.dataset.typedDone = '1';
-
-    const fullText = el.dataset.typeText || '';
-    const speed = Number(el.dataset.typeSpeed) || 26;
-    const delay = Number(el.dataset.typeDelay) || 0;
-
-    if (prefersReducedMotion || !fullText) {
-      el.textContent = fullText;
-      return;
-    }
-
-    const textSpan = document.createElement('span');
-    const cursorSpan = document.createElement('span');
-    cursorSpan.className = 'typewriter-cursor';
-    cursorSpan.setAttribute('aria-hidden', 'true');
-
-    el.textContent = '';
-    el.append(textSpan, cursorSpan);
-
-    let index = 0;
-    const step = () => {
-      index += 1;
-      textSpan.textContent = fullText.slice(0, index);
-      if (index < fullText.length) {
-        window.setTimeout(step, speed);
-      } else {
-        cursorSpan.classList.add('done');
-        el.style.minHeight = '';
-      }
+  function setupChartStory() {
+    const section = document.querySelector('.chart-story');
+    const sheets = Array.from(document.querySelectorAll('[data-story-chart]'));
+    if (!section || !sheets.length || prefersReducedMotion) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const rect = section.getBoundingClientRect();
+      const travel = Math.max(1, rect.height - window.innerHeight);
+      const progress = Math.max(0, Math.min(1, -rect.top / travel));
+      section.style.setProperty('--story-progress', progress.toFixed(4));
+      section.style.setProperty('--story-title-opacity', Math.max(0, Math.min(1, (progress - 0.58) / 0.28)).toFixed(3));
+      sheets.forEach((sheet) => {
+        const drop = Number(sheet.dataset.drop) || 12;
+        const shift = -drop * window.innerHeight / 100 * (1 - progress);
+        sheet.style.setProperty('--sheet-shift', `${shift.toFixed(1)}px`);
+      });
     };
-
-    window.setTimeout(step, delay);
+    const requestUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    section.classList.add('is-active');
+    if (typeof Element.prototype.animate === 'function') {
+      sheets.forEach((sheet, index) => {
+        const shift = sheet.style.getPropertyValue('--sheet-shift') || '-90px';
+        const tilt = getComputedStyle(sheet).getPropertyValue('--sheet-tilt').trim() || '0deg';
+        sheet.animate(
+          [
+            { opacity: 0, transform: `translate3d(0, ${Math.round(window.innerHeight * 1.05)}px, 0) rotate(${tilt})` },
+            { opacity: 1, transform: `translate3d(0, ${shift}, 0) rotate(${tilt})` },
+          ],
+          { duration: 980, delay: index * 90, easing: 'cubic-bezier(.18,.72,.25,1)' }
+        );
+      });
+    }
+    window.addEventListener('scroll', requestUpdate, { passive: true });
+    window.addEventListener('resize', requestUpdate);
   }
 
-  function setupTypewriterObserver() {
-    const targets = document.querySelectorAll('[data-typewriter]');
-    if (!targets.length) return;
-
-    targets.forEach((el) => {
-      const original = el.textContent.replace(/\s+/g, ' ').trim();
-      el.dataset.typeText = original;
-      el.classList.add('typewriter-target');
-
-      if (!prefersReducedMotion) {
-        // Reserve rendered height before clearing so layout does not jump during typing.
-        const measuredHeight = el.getBoundingClientRect().height;
-        if (measuredHeight > 0) {
-          el.style.minHeight = `${Math.ceil(measuredHeight)}px`;
-        }
-        el.textContent = '';
-      }
-    });
-
-    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
-      targets.forEach((el) => {
-        el.textContent = el.dataset.typeText || '';
-      });
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries, obs) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          runTypewriter(entry.target);
-          obs.unobserve(entry.target);
-        });
-      },
-      { threshold: 0.35 }
-    );
-
-    targets.forEach((el) => observer.observe(el));
+  function openFilePicker() {
+    if (landingCsvInput) landingCsvInput.click();
   }
 
   async function handoffFileToWorkspace(file) {
@@ -152,7 +161,13 @@
       });
     }
 
+    document.querySelectorAll('[data-upload-trigger]').forEach((trigger) => {
+      trigger.addEventListener('click', openFilePicker);
+    });
+
     if (heroDropzone) {
+      heroDropzone.addEventListener('click', openFilePicker);
+
       ['dragenter', 'dragover'].forEach((evt) => {
         heroDropzone.addEventListener(evt, (e) => {
           e.preventDefault();
@@ -171,39 +186,21 @@
       });
     }
 
-    if (heroSection && heroSpotlight && !prefersReducedMotion) {
-      heroSection.addEventListener('pointermove', (e) => {
-        const rect = heroSection.getBoundingClientRect();
-        const x = ((e.clientX - rect.left) / rect.width) * 100;
-        const y = ((e.clientY - rect.top) / rect.height) * 100;
-        heroSpotlight.style.setProperty('--mx', `${x.toFixed(1)}%`);
-        heroSpotlight.style.setProperty('--my', `${y.toFixed(1)}%`);
+    document.querySelectorAll('a[href="#chart-showcase"]').forEach((chartLink) => {
+      chartLink.addEventListener('click', (event) => {
+        event.preventDefault();
+        window.scrollTo({
+          top: Math.round(window.innerHeight * 0.76),
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        });
       });
-    }
+    });
 
     const onScroll = () => {
-      const y = window.scrollY || 0;
-      if (navbar) navbar.classList.toggle('scrolled', y > 12);
-
-      if (!prefersReducedMotion && heroSection && heroParallax) {
-        const h = heroSection.offsetHeight || 1;
-        const progress = Math.min(Math.max(y / h, 0), 1);
-        const scale = 1 - progress * 0.05;
-        const opacity = 1 - progress * 0.65;
-        const lift = progress * -28;
-        heroParallax.style.transform = `translate3d(0, ${lift}px, 0) scale(${scale})`;
-        heroParallax.style.opacity = String(opacity);
-      }
+      if (navbar) navbar.classList.toggle('scrolled', (window.scrollY || 0) > 12);
     };
-
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', updateStackStickyOffsets, { passive: true });
     onScroll();
-
-    if ('ResizeObserver' in window) {
-      const ro = new ResizeObserver(updateStackStickyOffsets);
-      document.querySelectorAll('.stack-section').forEach((sec) => ro.observe(sec));
-    }
 
     if (navToggle && navMenu) {
       navToggle.addEventListener('click', () => {
@@ -224,8 +221,7 @@
   }
 
   function init() {
-    updateStackStickyOffsets();
-    setupTypewriterObserver();
+    setupPageLoader();
     setupRevealObserver();
     bindEvents();
   }

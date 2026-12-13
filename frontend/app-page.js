@@ -1,21 +1,46 @@
 /**
  * Grafi — Clean Analytics Workspace
- * Drag-and-drop CSV parsing, dark-calibrated Chart.js rendering, PNG export,
+ * Drag-and-drop CSV parsing, theme-aware Chart.js rendering, PNG export,
  * dataset comparison, and tabbed insights (Preview, Statistics, Correlations).
  */
 (() => {
   'use strict';
 
   const SERIES_COLORS = [
-    '#6ee7b7',
-    '#7dd3fc',
-    '#f0c9ad',
-    '#c4b5fd',
-    '#fda4af',
-    '#fde047',
-    '#5eead4',
-    '#93c5fd',
+    '#186a65',
+    '#20857f',
+    '#c47a1a',
+    '#6b4fbb',
+    '#bf4f45',
+    '#6b7d1f',
+    '#20857f',
+    '#8a5a3b',
   ];
+
+  let themeCache = null;
+
+  function cssVar(name, fallback) {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  }
+
+  function chartTheme() {
+    const key = document.documentElement.dataset.theme || 'light';
+    if (themeCache && themeCache.key === key) return themeCache.value;
+    const value = {
+      ink: cssVar('--chart-ink', '#454d58'),
+      muted: cssVar('--chart-muted', '#6d7480'),
+      grid: cssVar('--chart-grid', 'rgba(32, 36, 43, 0.09)'),
+      surface: cssVar('--chart-surface', '#fffefb'),
+      tooltipBg: cssVar('--chart-tooltip-bg', '#fffdf7'),
+      tooltipTitle: cssVar('--chart-tooltip-title', '#20242b'),
+      tooltipBody: cssVar('--chart-tooltip-body', '#454d58'),
+      tooltipBorder: cssVar('--chart-tooltip-border', 'rgba(32, 36, 43, 0.18)'),
+      series: SERIES_COLORS.map((fallback, index) => cssVar(`--series-${index + 1}`, fallback)),
+    };
+    themeCache = { key, value };
+    return value;
+  }
 
   const state = {
     mode: 'generate',
@@ -39,9 +64,9 @@
   const dropZoneA = $('dropZoneA');
   const dropZoneB = $('dropZoneB');
 
-  const engineStatusDot = $('engineStatusDot');
+  const engineStatusPill = $('engineStatusPill');
   const engineStatusText = $('engineStatusText');
-  const workspaceStatusDot = $('workspaceStatusDot');
+  const workspaceFileStatus = $('workspaceFileStatus');
   const workspaceStatusText = $('workspaceStatusText');
   const fileALabel = $('fileALabel');
   const fileAName = $('fileAName');
@@ -119,6 +144,13 @@
     el.className = 'status-message' + (type ? ' ' + type : '');
   }
 
+  function setEngineState(stateName, label) {
+    if (!engineStatusPill) return;
+    engineStatusPill.classList.remove('is-online', 'is-local', 'is-busy');
+    if (stateName) engineStatusPill.classList.add(stateName);
+    if (engineStatusText) engineStatusText.textContent = label;
+  }
+
   function formatFileSize(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return '';
     if (bytes < 1024) return bytes + ' B';
@@ -146,7 +178,8 @@
   }
 
   function getSeriesColor(index) {
-    return SERIES_COLORS[index % SERIES_COLORS.length];
+    const series = chartTheme().series;
+    return series[index % series.length];
   }
 
   function normalizeHeader(header, index, seen) {
@@ -356,16 +389,16 @@
   function updatePrimaryUI(fileSizeText) {
     if (hasPrimary()) {
       dropZoneA.classList.add('has-file');
-      workspaceStatusDot.classList.add('active');
+      if (workspaceFileStatus) workspaceFileStatus.classList.add('has-data');
       workspaceStatusText.textContent = state.primary.name;
       fileAName.textContent = state.primary.name;
       fileAMeta.textContent = `${state.primary.rows.length} rows · ${state.primary.headers.length} cols${fileSizeText ? ' · ' + fileSizeText : ''}`;
     } else {
       dropZoneA.classList.remove('has-file');
-      workspaceStatusDot.classList.remove('active');
+      if (workspaceFileStatus) workspaceFileStatus.classList.remove('has-data');
       workspaceStatusText.textContent = 'No CSV loaded';
-      fileAName.textContent = 'Drop a .csv file here or choose a file';
-      fileAMeta.textContent = 'Up to 10 MB · 5,000 rows';
+      fileAName.textContent = 'Drop a CSV or choose a file';
+      fileAMeta.textContent = 'CSV · up to 10 MB · first 5,000 rows';
     }
     rowCountChip.textContent = `${state.primary.rows.length} row${state.primary.rows.length === 1 ? '' : 's'}`;
     columnCountChip.textContent = `${state.primary.headers.length} col${state.primary.headers.length === 1 ? '' : 's'}`;
@@ -432,7 +465,7 @@
 
     tableHead.innerHTML = '<tr>' + headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr>';
     if (!previewRows.length) {
-      tableBody.innerHTML = `<tr><td colspan="${headers.length}" style="text-align:center;color:#6f8580;">No matching rows for "${escapeHtml(query)}".</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="${headers.length}" style="text-align:center;color:var(--ink-3);">No matching rows for "${escapeHtml(query)}".</td></tr>`;
     } else {
       tableBody.innerHTML = previewRows
         .map((row) => '<tr>' + headers.map((h) => '<td>' + escapeHtml(row[h] ?? '') + '</td>').join('') + '</tr>')
@@ -530,6 +563,7 @@
   }
 
   function buildChartConfig(type, xKey, yKeys) {
+    const theme = chartTheme();
     const isPieLike = type === 'pie' || type === 'doughnut';
     const isRadar = type === 'radar';
     const isScatter = type === 'scatter';
@@ -579,7 +613,7 @@
             label: key,
             data: values,
             backgroundColor: sliceColors,
-            borderColor: '#050809',
+            borderColor: theme.surface,
             borderWidth: 2,
             hoverOffset: 8,
           }],
@@ -609,7 +643,7 @@
         pointRadius: labels.length <= 40 ? 3 : 0,
         pointHoverRadius: 5,
         pointBackgroundColor: color,
-        pointBorderColor: '#050809',
+        pointBorderColor: theme.surface,
         tension: type === 'line' || isArea || isRadar ? 0.34 : 0,
         fill: isArea || isRadar,
         borderRadius: type === 'bar' ? 7 : 0,
@@ -640,6 +674,7 @@
       return;
     }
 
+    const theme = chartTheme();
     const built = buildChartConfig(type, xKey, yKeys);
     const plottedPoints = built.data.datasets.reduce((sum, ds) => sum + ds.data.length, 0);
     if (!plottedPoints) {
@@ -657,6 +692,7 @@
     }
 
     destroyChart();
+    showChart();
     state.chart = new Chart(chartCanvas.getContext('2d'), {
       type: built.chartJsType,
       data: built.data,
@@ -671,20 +707,20 @@
             position: built.isPieLike ? 'bottom' : 'top',
             align: built.isPieLike ? 'center' : 'end',
             labels: {
-              color: '#cde0db',
+              color: theme.ink,
               boxWidth: 10,
               boxHeight: 10,
               usePointStyle: true,
               pointStyle: 'circle',
               padding: 16,
-              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
+              font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
             },
           },
           tooltip: {
-            backgroundColor: 'rgba(8, 14, 15, 0.96)',
-            titleColor: '#f8fbfa',
-            bodyColor: '#cfe0dc',
-            borderColor: 'rgba(110, 231, 183, 0.28)',
+            backgroundColor: theme.tooltipBg,
+            titleColor: theme.tooltipTitle,
+            bodyColor: theme.tooltipBody,
+            borderColor: theme.tooltipBorder,
             borderWidth: 1,
             padding: 12,
             cornerRadius: 10,
@@ -695,32 +731,32 @@
           : built.isRadar
             ? {
                 r: {
-                  angleLines: { color: 'rgba(255,255,255,0.08)' },
-                  grid: { color: 'rgba(255,255,255,0.08)' },
-                  pointLabels: { color: '#b9ccc7', font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 } },
-                  ticks: { color: '#8fa6a0', backdropColor: 'transparent' },
+                  angleLines: { color: theme.grid },
+                  grid: { color: theme.grid },
+                  pointLabels: { color: theme.ink, font: { family: "'Inter', sans-serif", size: 11 } },
+                  ticks: { color: theme.muted, backdropColor: 'transparent' },
                 },
               }
             : {
                 x: {
                   type: built.isScatter ? 'linear' : 'category',
                   ticks: {
-                    color: '#8fa6a0',
+                    color: theme.muted,
                     maxRotation: 0,
                     autoSkip: true,
                     maxTicksLimit: 12,
-                    font: { family: "'JetBrains Mono', monospace", size: 11 },
+                    font: { family: "'IBM Plex Mono', monospace", size: 11 },
                   },
-                  grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
+                  grid: { color: theme.grid, drawBorder: false },
                   border: { display: false },
-                  title: built.isScatter ? { display: true, text: xKey, color: '#cde0db' } : undefined,
+                  title: built.isScatter ? { display: true, text: xKey, color: theme.ink } : undefined,
                 },
                 y: {
-                  ticks: { color: '#8fa6a0', font: { family: "'JetBrains Mono', monospace", size: 11 } },
-                  grid: { color: 'rgba(255, 255, 255, 0.06)', drawBorder: false },
+                  ticks: { color: theme.muted, font: { family: "'IBM Plex Mono', monospace", size: 11 } },
+                  grid: { color: theme.grid, drawBorder: false },
                   border: { display: false },
                   beginAtZero: type === 'bar' || type === 'area',
-                  title: built.isScatter ? { display: true, text: 'Values', color: '#cde0db' } : undefined,
+                  title: built.isScatter ? { display: true, text: 'Values', color: theme.ink } : undefined,
                 },
               },
       },
@@ -883,8 +919,12 @@
       return;
     }
 
+    const theme = chartTheme();
+    const colorA = theme.series[0];
+    const colorB = theme.series[1];
     const isBar = state.compareChartType === 'bar';
     destroyCompareChart();
+    showCompareChart();
     state.compareChart = new Chart(compareChartCanvas.getContext('2d'), {
       type: state.compareChartType,
       data: {
@@ -893,8 +933,8 @@
           {
             label: state.primary.name || 'File A',
             data: valuesA,
-            backgroundColor: isBar ? 'rgba(110, 231, 183, 0.72)' : 'rgba(110, 231, 183, 0.14)',
-            borderColor: '#6ee7b7',
+            backgroundColor: isBar ? hexToRgba(colorA, 0.72) : hexToRgba(colorA, 0.12),
+            borderColor: colorA,
             borderWidth: isBar ? 0 : 2.5,
             borderRadius: isBar ? 7 : 0,
             maxBarThickness: 42,
@@ -905,8 +945,8 @@
           {
             label: state.secondary.name || 'File B',
             data: valuesB,
-            backgroundColor: isBar ? 'rgba(240, 201, 173, 0.7)' : 'rgba(240, 201, 173, 0.12)',
-            borderColor: '#f0c9ad',
+            backgroundColor: isBar ? hexToRgba(colorB, 0.66) : hexToRgba(colorB, 0.1),
+            borderColor: colorB,
             borderWidth: isBar ? 0 : 2.5,
             borderRadius: isBar ? 7 : 0,
             maxBarThickness: 42,
@@ -927,20 +967,20 @@
             position: 'top',
             align: 'end',
             labels: {
-              color: '#cde0db',
+              color: theme.ink,
               boxWidth: 10,
               boxHeight: 10,
               usePointStyle: true,
               pointStyle: 'circle',
               padding: 16,
-              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
+              font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
             },
           },
           tooltip: {
-            backgroundColor: 'rgba(8, 14, 15, 0.96)',
-            titleColor: '#f8fbfa',
-            bodyColor: '#cfe0dc',
-            borderColor: 'rgba(110, 231, 183, 0.28)',
+            backgroundColor: theme.tooltipBg,
+            titleColor: theme.tooltipTitle,
+            bodyColor: theme.tooltipBody,
+            borderColor: theme.tooltipBorder,
             borderWidth: 1,
             padding: 12,
             cornerRadius: 10,
@@ -948,13 +988,13 @@
         },
         scales: {
           x: {
-            ticks: { color: '#8fa6a0', maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { family: "'JetBrains Mono', monospace", size: 11 } },
-            grid: { color: 'rgba(255, 255, 255, 0.04)', drawBorder: false },
+            ticks: { color: theme.muted, maxRotation: 0, autoSkip: true, maxTicksLimit: 12, font: { family: "'IBM Plex Mono', monospace", size: 11 } },
+            grid: { color: theme.grid, drawBorder: false },
             border: { display: false },
           },
           y: {
-            ticks: { color: '#8fa6a0', font: { family: "'JetBrains Mono', monospace", size: 11 } },
-            grid: { color: 'rgba(255, 255, 255, 0.06)', drawBorder: false },
+            ticks: { color: theme.muted, font: { family: "'IBM Plex Mono', monospace", size: 11 } },
+            grid: { color: theme.grid, drawBorder: false },
             border: { display: false },
             beginAtZero: true,
           },
@@ -1127,14 +1167,12 @@
       try {
         const res = await fetch(url, { method: 'GET' });
         if (res.ok) {
-          engineStatusDot.classList.add('active');
-          engineStatusText.textContent = 'Pandas engine';
+          setEngineState('is-online', 'Pandas engine');
           return;
         }
       } catch (_) {}
     }
-    engineStatusDot.classList.add('warn');
-    engineStatusText.textContent = 'Browser engine';
+    setEngineState('is-local', 'Browser engine');
   }
 
   async function analyzeWithBackend(file) {
@@ -1183,6 +1221,7 @@
   }
 
   function handlePrimaryFile(file) {
+    setStatus(statusMessage, `Reading ${file && file.name ? file.name : 'CSV'}…`);
     readFile(
       file,
       (parsed, originalFile) => applyPrimaryParsed(parsed, originalFile, formatFileSize(originalFile.size)),
@@ -1191,6 +1230,7 @@
   }
 
   function handleSecondaryFile(file) {
+    setStatus(compareStatusMessage, `Reading ${file && file.name ? file.name : 'CSV'}…`);
     readFile(
       file,
       (parsed) => {
@@ -1304,13 +1344,32 @@
       if (file) handleSecondaryFile(file);
     });
 
+    document.querySelectorAll('[data-upload-trigger]').forEach((trigger) => {
+      trigger.addEventListener('click', () => {
+        const target = $(trigger.dataset.uploadTrigger) || csvInputA;
+        if (target) target.click();
+      });
+    });
+
     wireDropZone(dropZoneA, handlePrimaryFile);
     wireDropZone(dropZoneB, handleSecondaryFile);
 
-    modeGenerateBtn.addEventListener('click', () => setMode('generate'));
+    modeGenerateBtn.addEventListener('click', () => {
+      setMode('generate');
+      if (state.chart) renderGenerateChart();
+    });
     modeCompareBtn.addEventListener('click', () => {
       setMode('compare');
       configureCompareControls();
+      if (state.compareChart && hasPrimary() && hasSecondary()) renderCompareChart();
+    });
+
+    window.addEventListener('grafi:themechange', () => {
+      themeCache = null;
+      if (!window.Chart) return;
+      Chart.defaults.color = chartTheme().muted;
+      if (state.chart && !generatePanel.hidden) renderGenerateChart();
+      if (state.compareChart && !comparePanel.hidden && hasPrimary() && hasSecondary()) renderCompareChart();
     });
 
     insightTabs.addEventListener('click', (e) => {
@@ -1411,8 +1470,22 @@
 
   function init() {
     if (window.Chart) {
-      Chart.defaults.color = '#9eb3ae';
-      Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+      Chart.defaults.color = chartTheme().muted;
+      Chart.defaults.font.family = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        Chart.defaults.animation = false;
+      }
+      Chart.register({
+        id: 'paperBackground',
+        beforeDraw(chart) {
+          const { ctx } = chart;
+          ctx.save();
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = cssVar('--chart-surface', '#fffefb');
+          ctx.fillRect(0, 0, chart.width, chart.height);
+          ctx.restore();
+        },
+      });
     }
     bindEvents();
     resetAll();

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 340" width="520" height="340" role="img" aria-label="Sample revenue and expenses chart">
+  <rect width="520" height="340" fill="#fbf9f3"/>
+  <rect x="0.5" y="0.5" width="519" height="339" fill="none" stroke="#20242b" stroke-opacity="0.12"/>
+
+  <text x="24" y="30" font-family="monospace" font-size="10" letter-spacing="1.4" fill="#8e939c">SAMPLE-REVENUE.CSV</text>
+  <text x="24" y="58" font-family="sans-serif" font-size="22" font-weight="700" fill="#20242b">Revenue &amp; expenses</text>
+  <text x="24" y="76" font-family="sans-serif" font-size="11.5" fill="#6b7280">Six months · values in thousands</text>
+
+  <g font-family="sans-serif" font-size="10.5" fill="#3c4450">
+    <circle cx="352" cy="52" r="4" fill="#186a65"/>
+    <text x="363" y="56">Revenue</text>
+    <circle cx="430" cy="52" r="4" fill="#20857f"/>
+    <text x="441" y="56">Expenses</text>
+  </g>
+
+  <g stroke="#20242b" stroke-opacity="0.10" stroke-width="1">
+    <line x1="52" y1="96" x2="492" y2="96"/>
+    <line x1="52" y1="162.7" x2="492" y2="162.7"/>
+    <line x1="52" y1="229.3" x2="492" y2="229.3"/>
+    <line x1="52" y1="296" x2="492" y2="296"/>
+  </g>
+
+  <g font-family="monospace" font-size="9.5" fill="#8e939c" text-anchor="end">
+    <text x="43" y="99">30k</text>
+    <text x="43" y="166">20k</text>
+    <text x="43" y="232.6">10k</text>
+    <text x="43" y="299">0</text>
+  </g>
+
+  <path d="M52 216 L140 196 L228 176 L316 206.7 L404 156 L492 136 L492 296 L52 296 Z" fill="#186a65" fill-opacity="0.10"/>
+  <path d="M52 216 L140 196 L228 176 L316 206.7 L404 156 L492 136" fill="none" stroke="#186a65" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M52 242.7 L140 234.7 L228 229.3 L316 232.7 L404 222.7 L492 212.7" fill="none" stroke="#20857f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+
+  <g fill="#fbf9f3" stroke="#186a65" stroke-width="2.4">
+    <circle cx="52" cy="216" r="3.6"/>
+    <circle cx="140" cy="196" r="3.6"/>
+    <circle cx="228" cy="176" r="3.6"/>
+    <circle cx="316" cy="206.7" r="3.6"/>
+    <circle cx="404" cy="156" r="3.6"/>
+    <circle cx="492" cy="136" r="3.6"/>
+  </g>
+
+  <g font-family="monospace" font-size="9.5" letter-spacing="0.8" fill="#6b7280" text-anchor="middle">
+    <text x="52" y="318">JAN</text>
+    <text x="140" y="318">FEB</text>
+    <text x="228" y="318">MAR</text>
+    <text x="316" y="318">APR</text>
+    <text x="404" y="318">MAY</text>
+    <text x="492" y="318">JUN</text>
+  </g>
+
+  <line x1="24" y1="330" x2="496" y2="330" stroke="#20242b" stroke-opacity="0.10"/>
+  <text x="24" y="338" font-family="monospace" font-size="8.5" fill="#8e939c" opacity="0">footer</text>
+</svg>

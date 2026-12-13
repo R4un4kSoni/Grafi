@@ -3,306 +3,410 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Grafi — Turn Raw CSVs into Studio-Grade Visuals | Riko Studio</title>
-  <meta name="description" content="Grafi by Riko Studio lets you upload or drop CSV files, inspect statistics and correlations, compare datasets side-by-side, and export crisp charts." />
+  <title>Grafi — CSV analytics notebook | Riko Studio</title>
+  <meta name="description" content="Grafi turns CSV files into clear charts. Plot multiple series, compare two datasets, inspect statistics and correlations, and export charts as PNG." />
+  <meta name="theme-color" content="#ffffff" />
+  <script>document.documentElement.classList.add('site-loading');</script>
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem('grafi_theme');
+        const theme = stored === 'light' || stored === 'dark' ? stored : 'light';
+        document.documentElement.dataset.theme = theme;
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" href="../assets/logo.jpeg" type="image/jpeg" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="paper.js" defer></script>
   <script src="app.js" defer></script>
 </head>
-<body>
+<body class="landing">
+  <div class="site-loader" id="siteLoader" role="status" aria-label="Loading Grafi">
+    <div class="loader-glow loader-glow-a" aria-hidden="true"></div>
+    <div class="loader-glow loader-glow-b" aria-hidden="true"></div>
+    <p class="loader-kicker">RIKO STUDIO · DATA NOTES</p>
+    <div class="loader-letters" aria-hidden="true">
+      <span class="loader-letter" data-final="G">A</span>
+      <span class="loader-letter" data-final="R">B</span>
+      <span class="loader-letter" data-final="A">C</span>
+      <span class="loader-letter" data-final="F">D</span>
+      <span class="loader-letter" data-final="I">E</span>
+    </div>
+    <p class="loader-caption">A clearer picture is on its way<span class="loader-dots">...</span></p>
+    <span class="loader-divider" aria-hidden="true"></span>
+    <div class="loader-curtain loader-curtain-top" aria-hidden="true"></div>
+    <div class="loader-curtain loader-curtain-bottom" aria-hidden="true"></div>
+  </div>
+  <div class="paper-dots" aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
   <input type="file" id="landingCsvInput" accept=".csv,text/csv" hidden />
 
   <!-- ==================== NAVBAR ==================== -->
-  <header class="navbar" id="navbar">
-    <div class="nav-inner">
-      <a class="nav-brand" href="#home" aria-label="Grafi home">
-        <img src="../assets/logo.jpeg" alt="Grafi logo" class="nav-logo" />
-        <span class="nav-brand-text">
-          <span class="nav-brand-name">Grafi</span>
+  <header class="site-header" id="navbar">
+    <div class="nav-shell">
+      <a class="brand" href="index.html" aria-label="Grafi home">
+        <img src="../assets/logo.jpeg" alt="" class="brand-logo" />
+        <span class="brand-text">
+          <span class="brand-name">Grafi</span>
+          <span class="brand-sub">Riko Studio</span>
         </span>
       </a>
 
-      <button class="nav-toggle" id="navToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navMenu">
-        <span></span><span></span>
-      </button>
-
       <nav class="nav-menu" id="navMenu" aria-label="Primary navigation">
+        <a class="nav-link" href="#home">Home</a>
+        <a class="nav-link" href="#chart-showcase">Charts</a>
         <a class="nav-link" href="#features">Capabilities</a>
         <a class="nav-link" href="#how-it-works">Workflow</a>
         <a class="nav-link" href="#about">About</a>
         <div class="nav-actions">
-          <a class="btn btn-outline btn-sm" href="app.html">Open Workspace</a>
-          <label class="btn btn-primary btn-sm" for="landingCsvInput">Upload CSV</label>
+          <a class="btn btn-ghost btn-sm" href="app.html">Open workspace</a>
+          <button class="btn btn-primary btn-sm" type="button" data-upload-trigger>Upload CSV</button>
         </div>
       </nav>
+
+      <div class="nav-tools">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" aria-pressed="false" title="Toggle colour theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navMenu">
+          <span></span><span></span>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="stack-deck">
-    <!-- ==================== 01. HERO ==================== -->
-    <section class="stack-section hero" id="home" style="--stack-z: 1;">
-      <div class="hero-media" aria-hidden="true">
-        <video class="hero-video" autoplay muted loop playsinline>
-          <source src="../assets/background.mp4" type="video/mp4" />
-        </video>
-        <div class="hero-overlay"></div>
-        <div class="hero-aurora"></div>
-        <div class="hero-grid-pattern"></div>
-      </div>
-      <div class="hero-spotlight" id="heroSpotlight" aria-hidden="true"></div>
-
-      <div class="hero-content" id="heroParallax">
-
-        <h1 class="hero-title hero-anim hero-anim-2">
-          Grafi <br> <span class="text-gradient">RIKO</span> STUDIO.
-        </h1>
-
-        <p class="hero-tagline hero-anim hero-anim-3" data-typewriter data-type-speed="22" data-type-delay="420">
-          Drop any CSV to build multi-series graphs, compare two datasets side-by-side, and uncover instant statistics — fast and private.
-        </p>
-
-        <div class="hero-actions hero-anim hero-anim-4">
-          <label class="btn btn-primary btn-lg" for="landingCsvInput">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 16V4m0 0 4 4m-4-4-4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M4 20h16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-            </svg>
-            <span>Upload CSV</span>
-          </label>
-          <a class="btn btn-outline btn-lg" href="app.html">
-            <span>Open Workspace</span>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5 12h14m-6-5 5 5-5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </a>
-        </div>
-
-        <div class="hero-drop-pill hero-anim hero-anim-5" id="heroDropzone">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="color: var(--accent);">
-            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-          </svg>
-          <span>Or drag &amp; drop a <strong>.csv</strong> file directly here</span>
-        </div>
-      </div>
-
-      <a class="hero-scroll-cue" href="#features" aria-label="Scroll to capabilities">
-        <span>Scroll</span>
-        <span class="hero-scroll-line" aria-hidden="true"></span>
-      </a>
-    </section>
-
-    <!-- ==================== 02. CAPABILITIES ==================== -->
-    <section class="stack-section curtain-section section-capabilities" id="features" style="--stack-z: 2;">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow" data-reveal style="--reveal-delay: 40ms;">Capabilities</p>
-          <h2 class="section-title" data-typewriter data-type-speed="26">Built for speed, precision, and clarity.</h2>
-          <p class="section-subtitle" data-reveal style="--reveal-delay: 140ms;">Every tool you need to transform raw rows and columns into crisp charts and dataset intelligence — without spreadsheet bloat.</p>
-        </div>
-
-        <div class="bento-features">
-          <article class="feature-bento-card span-6" data-reveal style="--reveal-delay: 80ms;">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </div>
-              <h3 class="feature-title">Smart Delimiter &amp; Currency Parsing</h3>
-              <p class="feature-desc">Automatically detects comma, semicolon, tab, or pipe delimiters, strips currency symbols and percentages, and separates numeric metrics from labels.</p>
-            </div>
-            <div class="feature-chips">
-              <span class="feature-chip">CSV / TSV</span>
-              <span class="feature-chip">$ € £ ₹ %</span>
-              <span class="feature-chip">5,000 rows</span>
-            </div>
-          </article>
-
-          <article class="feature-bento-card span-6" data-reveal style="--reveal-delay: 160ms;">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M7 7h4v10H7V7Zm6 4h4v6h-4v-6ZM4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </div>
-              <h3 class="feature-title">Side-by-Side CSV Comparison</h3>
-              <p class="feature-desc">Load two CSV files and match shared keys automatically. Compare them side-by-side with grouped bars or overlay line graphs.</p>
-            </div>
-            <div class="feature-chips">
-              <span class="feature-chip">Auto Key Match</span>
-              <span class="feature-chip">Grouped Bar</span>
-              <span class="feature-chip">Overlay Line</span>
-            </div>
-          </article>
-
-          <article class="feature-bento-card" data-reveal style="--reveal-delay: 220ms;">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 19h16M7 16V9m5 7V5m5 11v-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-              </div>
-              <h3 class="feature-title">7 Interactive Chart Types</h3>
-              <p class="feature-desc">Line, Bar, Area, Scatter, Pie, Doughnut, and Radar charts — all dark-calibrated and multi-series ready.</p>
-            </div>
-          </article>
-
-          <article class="feature-bento-card" data-reveal style="--reveal-delay: 290ms;">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h10M4 18h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-              </div>
-              <h3 class="feature-title">Pandas + Local Intelligence</h3>
-              <p class="feature-desc">Instant mean, median, min, max, standard deviation, missing cells, and Pearson correlations in one clean view.</p>
-            </div>
-          </article>
-
-          <article class="feature-bento-card" data-reveal style="--reveal-delay: 360ms;">
-            <div>
-              <div class="feature-icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </div>
-              <h3 class="feature-title">One-Click PNG Export</h3>
-              <p class="feature-desc">Save crisp, presentation-ready PNG snapshots of any chart directly to your device with zero watermarks.</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 03. WORKFLOW ==================== -->
-    <section class="stack-section curtain-section section-how" id="how-it-works" style="--stack-z: 3;">
-      <div class="container">
-        <div class="section-head section-head-center">
-          <p class="eyebrow" data-reveal style="--reveal-delay: 40ms;">Workflow</p>
-          <h2 class="section-title" data-typewriter data-type-speed="28">Three steps to visual clarity.</h2>
-          <p class="section-subtitle" data-reveal style="--reveal-delay: 140ms;">No formulas, no sign-in walls, and zero setup friction.</p>
-        </div>
-
-        <div class="steps-grid">
-          <article class="step-card" data-reveal="media" style="--reveal-delay: 100ms;">
-            <div class="step-media">
-              <div class="step-mock">
-                <div class="step-mock-top">
-                  <span class="step-mock-dot"></span><span class="step-mock-dot"></span><span class="step-mock-dot"></span>
-                </div>
-                <div class="step-mock-body">
-                  <div class="mock-upload-ui">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="margin: 0 auto; color: #6ee7b7;" aria-hidden="true">
-                      <path d="M12 16V4m0 0 4 4m-4-4-4 4M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    <p class="mock-upload-title">Drop dataset.csv</p>
-                    <p class="mock-upload-sub">Parsed locally in milliseconds</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="step-content">
-              <p class="step-number">Step 01</p>
-              <h3 class="step-title">Upload or drop CSV</h3>
-              <p class="step-desc">Drop your file on the hero or inside the workspace to detect columns and stats immediately.</p>
-            </div>
-          </article>
-
-          <article class="step-card" data-reveal="media" style="--reveal-delay: 200ms;">
-            <div class="step-media">
-              <div class="step-mock">
-                <div class="step-mock-top">
-                  <span class="step-mock-dot"></span><span class="step-mock-dot"></span><span class="step-mock-dot"></span>
-                </div>
-                <div class="step-mock-body">
-                  <div class="mock-choice-ui">
-                    <div class="mock-choice-card selected">
-                      <span class="mock-choice-badge">01</span>
-                      <p class="mock-choice-title">Single Graph</p>
-                      <p class="mock-choice-text">Multi-series plots</p>
-                    </div>
-                    <div class="mock-choice-card">
-                      <span class="mock-choice-badge">02</span>
-                      <p class="mock-choice-title">Compare CSVs</p>
-                      <p class="mock-choice-text">Align two files</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="step-content">
-              <p class="step-number">Step 02</p>
-              <h3 class="step-title">Pick chart &amp; columns</h3>
-              <p class="step-desc">Choose from 7 chart styles and plot multiple numeric columns, or switch to Compare mode.</p>
-            </div>
-          </article>
-
-          <article class="step-card" data-reveal="media" style="--reveal-delay: 300ms;">
-            <div class="step-media">
-              <div class="step-mock">
-                <div class="step-mock-top">
-                  <span class="step-mock-dot"></span><span class="step-mock-dot"></span><span class="step-mock-dot"></span>
-                </div>
-                <div class="step-mock-body">
-                  <div class="mock-graph-ui">
-                    <div class="mock-graph-head">
-                      <span class="mock-graph-title">Revenue &amp; Growth</span>
-                      <span class="mock-graph-pill">Export PNG</span>
-                    </div>
-                    <svg viewBox="0 0 320 96" fill="none" aria-hidden="true" style="width: 100%; height: 84px;">
-                      <path d="M12 78H308" stroke="rgba(255,255,255,0.1)" />
-                      <path d="M12 46H308" stroke="rgba(255,255,255,0.06)" />
-                      <path d="M16 74 L66 58 L116 64 L166 40 L216 32 L266 16 L304 10" stroke="#6ee7b7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                      <path d="M16 74 L66 58 L116 64 L166 40 L216 32 L266 16 L304 10 L304 78 L16 78 Z" fill="url(#stepGrad)" opacity="0.32"/>
-                      <defs><linearGradient id="stepGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6ee7b7"/><stop offset="100%" stop-color="#6ee7b7" stop-opacity="0"/></linearGradient></defs>
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="step-content">
-              <p class="step-number">Step 03</p>
-              <h3 class="step-title">Explore &amp; export</h3>
-              <p class="step-desc">Inspect preview rows, summary stats, and correlations, then download your chart as a crisp PNG.</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 04. ABOUT & LAUNCH ==================== -->
-    <section class="stack-section curtain-section section-about" id="about" style="--stack-z: 4;">
-      <div class="container about-layout">
-        <div class="about-logo-card" data-reveal="media" style="--reveal-delay: 80ms;">
-          <img src="../assets/logo.jpeg" alt="Grafi logo" class="about-logo" />
-          <p class="about-logo-name">Grafi</p>
-          <p class="about-logo-studio">Crafted by Riko Studio</p>
-        </div>
-
-        <div>
-          <p class="eyebrow" data-reveal style="--reveal-delay: 40ms;">About Grafi</p>
-          <h2 class="section-title" data-typewriter data-type-speed="26">Crafted for calm data storytelling.</h2>
-          <p class="about-text" data-reveal style="--reveal-delay: 140ms;">
-            <strong>Grafi</strong> is a fast, private data visualization studio created under <strong>Riko Studio</strong> to turn dense CSV tables into clear visual stories.
-          </p>
-          <p class="about-text" data-reveal style="--reveal-delay: 210ms;">
-            Grafi pairs a clean obsidian workspace with instant browser parsing and optional Flask + pandas statistical intelligence.
-          </p>
-
-          <div class="about-points" data-reveal style="--reveal-delay: 270ms;">
-            <div class="about-point">
-              <span class="about-point-dot"></span>
-              <span>Zero sign-in required</span>
-            </div>
-            <div class="about-point">
-              <span class="about-point-dot"></span>
-              <span>Pandas + browser engine</span>
-            </div>
-            <div class="about-point">
-              <span class="about-point-dot"></span>
-              <span>Single &amp; comparison modes</span>
-            </div>
-            <div class="about-point">
-              <span class="about-point-dot"></span>
-              <span>Made by <a class="about-link" href="https://r4un4ksoni.github.io/RIKO/#top" target="_blank" rel="noopener noreferrer">Riko Studio</a></span>
-            </div>
+  <main id="main">
+    <!-- ==================== HERO ==================== -->
+    <section class="hero hero-editorial" id="home">
+      <div class="hero-wash" aria-hidden="true"></div>
+      <div class="container hero-editorial-inner">
+        <div class="hero-editorial-copy">
+          <h1 class="hero-wordmark" aria-label="Grafi">
+            <span>GRAFI</span>
+            <img src="../assets/background-transparent.png" alt="" aria-hidden="true" />
+          </h1>
+          <div class="hero-actions hero-editorial-actions">
+            <a class="btn btn-ghost btn-lg" href="#chart-showcase">Explore <span aria-hidden="true">↘</span></a>
+            <button class="btn btn-primary btn-lg" type="button" data-upload-trigger>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 20h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Upload CSV</span>
+            </button>
           </div>
+        </div>
+      </div>
+      <div class="hero-scroll-cue" aria-hidden="true"><span></span> Scroll to explore</div>
+    </section>
 
-          <div class="about-cta-row" data-reveal style="--reveal-delay: 330ms;">
-            <label class="btn btn-primary btn-lg" for="landingCsvInput">Upload CSV</label>
-            <a class="btn btn-outline btn-lg" href="app.html">Open Workspace</a>
+    <!-- ==================== CHART STORY ==================== -->
+    <section class="chart-story" id="chart-showcase" aria-labelledby="chart-story-title">
+      <div class="chart-story-sticky">
+        <div class="chart-story-heading">
+          <p class="eyebrow">One file, many perspectives</p>
+          <h2 id="chart-story-title">Let the numbers<br /><em>take shape.</em></h2>
+        </div>
+        <div class="chart-story-word" aria-hidden="true">GRAPH</div>
+        <figure class="chart-sheet chart-sheet-line" data-story-chart data-drop="10">
+          <img src="../assets/sample-line.png" alt="Line chart comparing revenue, expenses, and customers from January through June" />
+          <figcaption><span>01</span> Line · See the trend</figcaption>
+        </figure>
+        <figure class="chart-sheet chart-sheet-radar" data-story-chart data-drop="11">
+          <img src="../assets/sample-radar.png" alt="Radar chart comparing six months of revenue, expenses, and customers" />
+          <figcaption><span>02</span> Radar · Compare the shape</figcaption>
+        </figure>
+        <figure class="chart-sheet chart-sheet-revenue" data-story-chart data-drop="14">
+          <img src="../assets/sample-revenue.svg" alt="Sample revenue and expenses chart" />
+          <figcaption><span>03</span> Revenue · Read the detail</figcaption>
+        </figure>
+        <figure class="chart-sheet chart-sheet-compare" data-story-chart data-drop="14">
+          <img src="../assets/sample-compare.svg" alt="Side by side comparison of two CSV files" />
+          <figcaption><span>04</span> Compare · Find the difference</figcaption>
+        </figure>
+        <p class="chart-story-footnote">A good chart makes the next question easier.</p>
+      </div>
+    </section>
+
+    <!-- ==================== TRUST STRIP ==================== -->
+    <section class="trust-strip" aria-label="How Grafi works">
+      <div class="container trust-grid">
+        <div class="trust-item">
+          <span class="trust-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 18 9 12l4 3 7-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div><strong>Charts in the browser</strong><span>Chart.js renders in the tab.</span></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h10M4 18h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          <div><strong>Optional pandas stats</strong><span>Used when the local service is running.</span></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </span>
+          <div><strong>No account</strong><span>No sign-in and no saved history.</span></div>
+        </div>
+        <div class="trust-item">
+          <span class="trust-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div><strong>PNG export</strong><span>Download any finished chart.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CAPABILITIES ==================== -->
+    <section class="section" id="features">
+      <div class="container">
+        <header class="section-head" data-reveal>
+          <div class="section-head-grid">
+            <h2 class="section-title">Everything needed for a clean read.</h2>
+            <p class="section-lede">
+              A focused set of tools for importing messy CSVs, shaping a chart, and understanding what the numbers are doing.
+            </p>
+          </div>
+        </header>
+
+        <div class="cap-grid">
+          <article class="cap-card  cap-card-wide cap-card-paper" data-reveal>
+            <div class="cap-copy">
+              <span class="cap-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M4 19h16M7 16V9m5 7V5m5 11v-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </span>
+              <h3>Seven ways to see a dataset</h3>
+              <p>Line, bar, area, scatter, pie, doughnut, and radar — all built for multiple series and reading on paper-bright surfaces.</p>
+            </div>
+            <div class="paper-sheet" aria-hidden="true">
+              <span class="paper-tape"></span>
+              <p class="paper-sheet-title">same data, seven shapes</p>
+              <div class="type-scatter">
+                <span class="type-chip"><svg viewBox="0 0 24 24"><path d="M4 17 9 11l4 3 7-8" /></svg>Line</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><path d="M6 19v-6m6 6V7m6 12v-9" /></svg>Bar</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><path d="M4 18 9 11l4 3 7-8v12H4Z" /></svg>Area</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="1.8"/><circle cx="12" cy="9" r="1.8"/><circle cx="17" cy="13" r="1.8"/></svg>Scatter</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9V3Z" /></svg>Pie</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>Donut</span>
+                <span class="type-chip"><svg viewBox="0 0 24 24"><path d="m12 3 8 6-3 10H7L4 9l8-6Z" /></svg>Radar</span>
+              </div>
+              <p class="paper-sheet-note">pick one, plot the columns</p>
+              <div class="paper-sketch" aria-hidden="true">
+                <svg viewBox="0 0 300 62">
+                  <path class="sk-bar" d="M18 50V34h16v16zm34 0V24h16v26zm34 0V39h16v11z" />
+                  <path class="sk-axis" d="M6 8v48h288" />
+                  <path class="sk-line" d="M14 44 62 30l44 8 48-22 44 10 60-18" />
+                  <circle class="sk-dot" cx="14" cy="44" r="2.6" />
+                  <circle class="sk-dot" cx="106" cy="38" r="2.6" />
+                  <circle class="sk-dot" cx="198" cy="26" r="2.6" />
+                  <circle class="sk-dot" cx="272" cy="8" r="2.6" />
+                </svg>
+              </div>
+            </div>
+          </article>
+
+          <article class="cap-card cap-card-mid" data-reveal>
+            <div class="cap-copy">
+              <span class="cap-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M4 18 9 12l4 3 7-9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="13" cy="15" r="1.6" fill="currentColor"/><circle cx="20" cy="6" r="1.6" fill="currentColor"/></svg>
+              </span>
+              <h3>Plot more than one series</h3>
+              <p>Select several numeric columns at once and compare their movement on shared axes.</p>
+            </div>
+            <div class="mini-series" aria-hidden="true">
+              <svg viewBox="0 0 260 70" fill="none">
+                <path d="M4 58 40 46 76 50 112 30 148 35 184 18 220 24 256 8" stroke="#186a65" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 62 40 55 76 58 112 48 148 52 184 40 220 46 256 34" stroke="#20857f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+              </svg>
+              <div class="mini-series-legend"><span><i class="dot-accent"></i>Revenue</span><span><i class="dot-cool"></i>Orders</span></div>
+            </div>
+          </article>
+
+          <article class="cap-card" data-reveal>
+            <div class="cap-copy">
+              <span class="cap-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M7 7h4v10H7V7Zm6 4h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </span>
+              <h3>Compare two files</h3>
+              <p>Load a second CSV and match rows with a shared key to compare the same metric side by side.</p>
+            </div>
+            <div class="mini-compare" aria-hidden="true">
+              <span class="mini-file"><i>CSV</i>file-a.csv</span>
+              <span class="mini-compare-arrow">→</span>
+              <span class="mini-file"><i>CSV</i>file-b.csv</span>
+              <span class="mini-match">6 matched keys</span>
+            </div>
+          </article>
+
+          <article class="cap-card" data-reveal>
+            <div class="cap-copy">
+              <span class="cap-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h10M4 18h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </span>
+              <h3>Statistics where they matter</h3>
+              <p>See row and column counts, missing cells, summary statistics, and Pearson correlations from pandas or the browser fallback.</p>
+            </div>
+            <div class="mini-metrics" aria-hidden="true">
+              <span><small>Mean</small><b>18.4k</b></span>
+              <span><small>Missing</small><b>0</b></span>
+              <span><small>Corr.</small><b>+0.92</b></span>
+            </div>
+          </article>
+
+          <article class="cap-card" data-reveal>
+            <div class="cap-copy">
+              <span class="cap-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none"><path d="M4 5h16v12H4z" stroke="currentColor" stroke-width="1.6"/><path d="M8 9h8M8 13h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </span>
+              <h3>Inspect and export</h3>
+              <p>Filter the preview table, scroll wide CSVs horizontally, then save any chart as a crisp PNG.</p>
+            </div>
+            <div class="mini-preview" aria-hidden="true">
+              <span class="mini-preview-search">Filter rows…</span>
+              <div class="mini-preview-row"><span>May</span><span>21,000</span><span>190</span></div>
+              <div class="mini-preview-row"><span>Jun</span><span>24,000</span><span>220</span></div>
+              <span class="mini-export">PNG</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WORKFLOW ==================== -->
+    <section class="section section-tint" id="how-it-works">
+      <div class="container">
+        <header class="section-head section-head-center" data-reveal>
+          <h2 class="section-title">From raw rows to a clear view.</h2>
+          <p class="section-lede">Three steps, no setup, and no account wall between you and the chart.</p>
+        </header>
+
+        <div class="workflow-grid">
+          <article class="workflow-card" data-reveal>
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mock-window">
+                <div class="mock-window-bar"><span class="mock-dots"><i></i><i></i><i></i></span><span>workspace</span></div>
+                <div class="mock-window-body">
+                  <div class="mock-drop">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 20h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <strong>quarterly-performance.csv</strong>
+                    <span>6 rows · 4 columns</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="workflow-copy">
+              <span class="step-index">01</span>
+              <h3>Import</h3>
+              <p>Drop a CSV onto the hero or the workspace. Grafi detects the delimiter, cleans numeric values, and previews the file.</p>
+            </div>
+          </article>
+
+          <article class="workflow-card" data-reveal>
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mock-window">
+                <div class="mock-window-bar"><span class="mock-dots"><i></i><i></i><i></i></span><span>chart setup</span></div>
+                <div class="mock-window-body">
+                  <div class="mock-type-row">
+                    <span class="mock-type active">Line</span>
+                    <span class="mock-type">Bar</span>
+                    <span class="mock-type">Area</span>
+                  </div>
+                  <div class="mock-columns">
+                    <span>Revenue</span><span>Orders</span><span class="muted">Expenses</span>
+                  </div>
+                  <div class="mock-render">Render graph</div>
+                </div>
+              </div>
+            </div>
+            <div class="workflow-copy">
+              <span class="step-index">02</span>
+              <h3>Configure</h3>
+              <p>Choose a chart style, pick the label column, and select which numeric columns belong in the plot.</p>
+            </div>
+          </article>
+
+          <article class="workflow-card" data-reveal>
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mock-window">
+                <div class="mock-window-bar"><span class="mock-dots"><i></i><i></i><i></i></span><span>revenue-chart.png</span></div>
+                <div class="mock-window-body">
+                  <div class="mock-chart-head"><span>Revenue &amp; orders</span><span class="mock-export-pill">PNG</span></div>
+                  <svg class="mock-chart" viewBox="0 0 280 78" fill="none">
+                    <path d="M8 70H272" stroke="#20242b" stroke-opacity=".12"/>
+                    <path d="M8 16 46 22 84 14 122 34 160 28 198 44 236 38 272 52" stroke="#186a65" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="workflow-copy">
+              <span class="step-index">03</span>
+              <h3>Read &amp; export</h3>
+              <p>Scan the chart, check statistics and correlations, filter the preview, then download the finished chart.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ABOUT ==================== -->
+    <section class="section" id="about">
+      <div class="container about-grid">
+        <div class="about-brand-card" data-reveal>
+          <span class="tape tape-top" aria-hidden="true"></span>
+          <img src="../assets/logo.jpeg" alt="Grafi logo" class="about-logo" />
+          <p class="about-brand-name">Grafi</p>
+          <p class="about-brand-studio">Crafted by Riko Studio</p>
+          <span class="about-brand-rule" aria-hidden="true"></span>
+          <p class="about-brand-note">A small studio tool for turning CSV tables into something readable.</p>
+        </div>
+
+        <div class="about-copy" data-reveal>
+          <h2 class="section-title">Built for the moment before the meeting.</h2>
+          <p class="section-lede">
+            Grafi is a browser-first data visualization studio under Riko Studio. It is designed for the everyday job of opening a CSV, finding the interesting columns, and making a chart that explains itself.
+          </p>
+          <p class="about-body">
+            Charting and CSV parsing run in the browser. When the Flask + pandas service is reachable, the file is sent there for statistics and correlations; otherwise Grafi calculates a local fallback. There is no account system and no saved history.
+          </p>
+
+          <ul class="principles">
+            <li><span aria-hidden="true">01</span><div><strong>No sign-in</strong><p>Open the workspace and start with a file.</p></div></li>
+            <li><span aria-hidden="true">02</span><div><strong>Clear over clever</strong><p>Readable charts, restrained ink, and legible labels.</p></div></li>
+            <li><span aria-hidden="true">03</span><div><strong>Two engines</strong><p>Pandas analysis when available, browser statistics when not.</p></div></li>
+            <li><span aria-hidden="true">04</span><div><strong>Yours to take</strong><p>Export any chart as a PNG whenever you need it.</p></div></li>
+          </ul>
+
+          <div class="about-actions">
+            <button class="btn btn-primary" type="button" data-upload-trigger>Upload a CSV</button>
+            <a class="btn btn-ghost" href="app.html">Open workspace</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FINAL CTA ==================== -->
+    <section class="section section-cta" id="get-started">
+      <div class="container">
+        <div class="cta-card" data-reveal>
+          <span class="tape tape-top" aria-hidden="true"></span>
+          <div class="cta-copy">
+            <p class="eyebrow">Your next chart</p>
+            <h2>Your data is already in the file.</h2>
+            <p>Upload a CSV and turn the rows you have into a view you can actually use.</p>
+          </div>
+          <div class="cta-actions">
+            <button class="btn btn-primary btn-lg" type="button" data-upload-trigger>Upload a CSV</button>
+            <a class="btn btn-secondary btn-lg" href="app.html">Open workspace</a>
           </div>
         </div>
       </div>
@@ -310,22 +414,46 @@
   </main>
 
   <!-- ==================== FOOTER ==================== -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <img src="../assets/logo.jpeg" alt="Grafi logo" class="footer-logo" />
-        <div>
-          <p class="footer-name">Grafi</p>
-          <p class="footer-studio">Under — Riko Studio</p>
+  <footer class="footer" id="siteFooter">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand-col">
+          <a class="brand" href="index.html">
+            <img src="../assets/logo.jpeg" alt="" class="brand-logo" />
+            <span class="brand-text">
+              <span class="brand-name">Grafi</span>
+              <span class="brand-sub">Riko Studio</span>
+            </span>
+          </a>
+          <p class="footer-desc">
+            CSV charting, dataset comparison, and statistics in a focused workspace. Built under Riko Studio.
+          </p>
+        </div>
+
+        <div class="footer-nav-col">
+          <h3 class="footer-title">Explore</h3>
+          <nav class="footer-links" aria-label="Footer navigation">
+            <a href="#home">Top</a>
+            <a href="#features">Capabilities</a>
+            <a href="#how-it-works">Workflow</a>
+            <a href="#about">About</a>
+          </nav>
+        </div>
+
+        <div class="footer-nav-col">
+          <h3 class="footer-title">Workspace</h3>
+          <nav class="footer-links" aria-label="Workspace navigation">
+            <a href="app.html">Open workspace</a>
+            <a href="app.html?sample=1">Load sample CSV</a>
+            <a href="https://r4un4ksoni.github.io/RIKO/#top" target="_blank" rel="noopener noreferrer">Riko Studio</a>
+          </nav>
         </div>
       </div>
-      <div class="footer-links">
-        <a href="#features">Capabilities</a>
-        <a href="#how-it-works">Workflow</a>
-        <a href="#about">About</a>
-        <a href="app.html">Workspace</a>
+
+      <div class="footer-bottom">
+        <p>© 2026 Riko Studio. Grafi is a CSV visualization tool.</p>
+        <p>Browser charting · Optional pandas analysis · No account required</p>
       </div>
-      <p class="footer-copy">© 2026 Riko Studio. Private, effortless CSV visualization.</p>
     </div>
   </footer>
 </body>
