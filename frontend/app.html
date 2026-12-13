@@ -27,7 +27,7 @@
   <script src="paper.js" defer></script>
   <script src="app-page.js" defer></script>
 </head>
-<body class="app-page">
+<body class="app-page workspace-preview-mode">
   <div class="paper-dots" aria-hidden="true"></div>
   <a class="skip-link" href="#workspace">Skip to workspace</a>
 
@@ -151,6 +151,13 @@
 
       <!-- ==================== SINGLE GRAPH ==================== -->
       <div class="workspace-panel" id="generatePanel">
+        <div class="workspace-view-toolbar" aria-label="Chart actions">
+          <div class="workspace-view-actions">
+            <button class="workspace-chip" id="workspaceDownloadBtn" type="button" disabled>Download</button>
+            <button class="workspace-chip" id="workspacePreviewBtn" type="button" aria-pressed="true">Preview</button>
+          </div>
+          <button class="workspace-edit-btn" id="workspaceEditBtn" type="button" aria-expanded="false">Edit</button>
+        </div>
         <div class="workspace-grid">
           <aside class="panel">
             <div class="panel-header">
@@ -203,6 +210,16 @@
                     <option value="">Upload a file first</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="field advanced-chart-fields">
+                <span class="field-label">Chart labels</span>
+                <input class="field-input" id="customChartTitle" type="text" placeholder="Chart title (optional)" aria-label="Chart title" />
+                <div class="advanced-axis-fields">
+                  <input class="field-input" id="customXAxisTitle" type="text" placeholder="X-axis title" aria-label="X-axis title" />
+                  <input class="field-input" id="customYAxisTitle" type="text" placeholder="Y-axis title" aria-label="Y-axis title" />
+                </div>
+                <label class="legend-toggle"><input id="showLegendToggle" type="checkbox" checked /> Show legend</label>
               </div>
 
               <div class="field">

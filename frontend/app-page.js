@@ -95,6 +95,13 @@
   const rowCountChip = $('rowCountChip');
   const columnCountChip = $('columnCountChip');
   const exportChartBtn = $('exportChartBtn');
+  const workspaceDownloadBtn = $('workspaceDownloadBtn');
+  const workspaceEditBtn = $('workspaceEditBtn');
+  const workspacePreviewBtn = $('workspacePreviewBtn');
+  const customChartTitle = $('customChartTitle');
+  const customXAxisTitle = $('customXAxisTitle');
+  const customYAxisTitle = $('customYAxisTitle');
+  const showLegendToggle = $('showLegendToggle');
   const chartEmpty = $('chartEmpty');
   const chartWrap = $('chartWrap');
   const chartCanvas = $('chartCanvas');
@@ -481,18 +488,21 @@
       state.chart = null;
     }
     exportChartBtn.disabled = true;
+    if (workspaceDownloadBtn) workspaceDownloadBtn.disabled = true;
   }
 
   function showChart() {
     chartEmpty.style.display = 'none';
     chartWrap.classList.add('active');
     exportChartBtn.disabled = false;
+    if (workspaceDownloadBtn) workspaceDownloadBtn.disabled = false;
   }
 
   function hideChart() {
     chartEmpty.style.display = 'flex';
     chartWrap.classList.remove('active');
     exportChartBtn.disabled = true;
+    if (workspaceDownloadBtn) workspaceDownloadBtn.disabled = true;
   }
 
   function getSelectedYKeys() {
@@ -702,8 +712,16 @@
         animation: { duration: 320 },
         interaction: { mode: 'index', intersect: false },
         plugins: {
+          title: {
+            display: Boolean(customChartTitle && customChartTitle.value.trim()),
+            text: customChartTitle ? customChartTitle.value.trim() : '',
+            color: theme.ink,
+            align: 'start',
+            font: { family: "'Outfit', sans-serif", size: 18, weight: '600' },
+            padding: { bottom: 18 },
+          },
           legend: {
-            display: true,
+            display: !showLegendToggle || showLegendToggle.checked,
             position: built.isPieLike ? 'bottom' : 'top',
             align: built.isPieLike ? 'center' : 'end',
             labels: {
@@ -749,14 +767,14 @@
                   },
                   grid: { color: theme.grid, drawBorder: false },
                   border: { display: false },
-                  title: built.isScatter ? { display: true, text: xKey, color: theme.ink } : undefined,
+                  title: (customXAxisTitle && customXAxisTitle.value.trim()) || built.isScatter ? { display: true, text: (customXAxisTitle && customXAxisTitle.value.trim()) || xKey, color: theme.ink } : undefined,
                 },
                 y: {
                   ticks: { color: theme.muted, font: { family: "'IBM Plex Mono', monospace", size: 11 } },
                   grid: { color: theme.grid, drawBorder: false },
                   border: { display: false },
                   beginAtZero: type === 'bar' || type === 'area',
-                  title: built.isScatter ? { display: true, text: 'Values', color: theme.ink } : undefined,
+                  title: (customYAxisTitle && customYAxisTitle.value.trim()) || built.isScatter ? { display: true, text: (customYAxisTitle && customYAxisTitle.value.trim()) || 'Values', color: theme.ink } : undefined,
                 },
               },
       },
@@ -787,12 +805,14 @@
     compareChartEmpty.style.display = 'none';
     compareChartWrap.classList.add('active');
     exportCompareBtn.disabled = false;
+    if (workspaceDownloadBtn) workspaceDownloadBtn.disabled = false;
   }
 
   function hideCompareChart() {
     compareChartEmpty.style.display = 'flex';
     compareChartWrap.classList.remove('active');
     exportCompareBtn.disabled = true;
+    if (workspaceDownloadBtn && !state.chart) workspaceDownloadBtn.disabled = true;
   }
 
   function commonHeaders() {
@@ -1375,6 +1395,31 @@
     insightTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-insight-tab]');
       if (btn) setInsightTab(btn.dataset.insightTab);
+    });
+
+    const setWorkspaceEditing = (editing) => {
+      document.body.classList.toggle('workspace-preview-mode', !editing);
+      if (workspaceEditBtn) workspaceEditBtn.setAttribute('aria-expanded', String(editing));
+      if (workspacePreviewBtn) workspacePreviewBtn.setAttribute('aria-pressed', String(!editing));
+      window.setTimeout(() => {
+        if (state.chart) state.chart.resize();
+        if (state.compareChart) state.compareChart.resize();
+      }, 80);
+    };
+    workspaceEditBtn.addEventListener('click', () => setWorkspaceEditing(true));
+    workspacePreviewBtn.addEventListener('click', () => setWorkspaceEditing(false));
+    workspaceDownloadBtn.addEventListener('click', () => {
+      const compareMode = state.mode === 'compare' && state.compareChart;
+      exportCanvasPng(compareMode ? state.compareChart : state.chart, compareMode ? 'grafi-comparison.png' : 'grafi-chart.png');
+    });
+
+    [customChartTitle, customXAxisTitle, customYAxisTitle, showLegendToggle].forEach((control) => {
+      control.addEventListener('change', () => {
+        if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
+      });
+      if (control !== showLegendToggle) control.addEventListener('input', () => {
+        if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
+      });
     });
 
     loadSamplePrimaryBtn.addEventListener('click', loadSamplePrimary);
