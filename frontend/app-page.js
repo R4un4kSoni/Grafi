@@ -45,6 +45,7 @@
   const state = {
     mode: 'generate',
     insightTab: 'preview',
+    previewPage: 0,
     chartType: 'line',
     compareChartType: 'bar',
     primary: { name: '', headers: [], rows: [], rawText: '' },
@@ -102,6 +103,13 @@
   const customXAxisTitle = $('customXAxisTitle');
   const customYAxisTitle = $('customYAxisTitle');
   const showLegendToggle = $('showLegendToggle');
+  const yAxisMin = $('yAxisMin');
+  const yAxisMax = $('yAxisMax');
+  const startAtZeroToggle = $('startAtZeroToggle');
+  const showGridToggle = $('showGridToggle');
+  const showPointsToggle = $('showPointsToggle');
+  const lineSmoothness = $('lineSmoothness');
+  const lineSmoothnessValue = $('lineSmoothnessValue');
   const chartEmpty = $('chartEmpty');
   const chartWrap = $('chartWrap');
   const chartCanvas = $('chartCanvas');
@@ -114,6 +122,12 @@
   const previewFilterInput = $('previewFilterInput');
   const tableEmpty = $('tableEmpty');
   const dataTable = $('dataTable');
+  const previewPagination = $('previewPagination');
+  const previewRowsInfo = $('previewRowsInfo');
+  const previewPageInfo = $('previewPageInfo');
+  const previewPreviousBtn = $('previewPreviousBtn');
+  const previewNextBtn = $('previewNextBtn');
+  const PREVIEW_PAGE_SIZE = 50;
   const tableHead = $('tableHead');
   const tableBody = $('tableBody');
 
@@ -460,6 +474,7 @@
       dataTable.classList.remove('active');
       tableEmpty.style.display = 'block';
       previewFilterInput.disabled = true;
+      if (previewPagination) previewPagination.hidden = true;
       return;
     }
 
@@ -468,7 +483,17 @@
     const filtered = term
       ? rows.filter((row) => headers.some((h) => String(row[h] ?? '').toLowerCase().includes(term)))
       : rows;
-    const previewRows = filtered.slice(0, 20);
+    const pageCount = Math.max(1, Math.ceil(filtered.length / PREVIEW_PAGE_SIZE));
+    state.previewPage = Math.min(state.previewPage, pageCount - 1);
+    const start = state.previewPage * PREVIEW_PAGE_SIZE;
+    const previewRows = filtered.slice(start, start + PREVIEW_PAGE_SIZE);
+    if (previewPagination) previewPagination.hidden = filtered.length === 0;
+    if (previewRowsInfo) previewRowsInfo.textContent = filtered.length
+      ? `Rows ${start + 1}–${start + previewRows.length} of ${filtered.length.toLocaleString()}${term ? ` matching “${query.trim()}”` : ''}`
+      : 'No matching rows';
+    if (previewPageInfo) previewPageInfo.textContent = `Page ${state.previewPage + 1} of ${pageCount}`;
+    if (previewPreviousBtn) previewPreviousBtn.disabled = state.previewPage === 0;
+    if (previewNextBtn) previewNextBtn.disabled = state.previewPage >= pageCount - 1;
 
     tableHead.innerHTML = '<tr>' + headers.map((h) => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr>';
     if (!previewRows.length) {
@@ -563,6 +588,7 @@
       return;
     }
     const headers = state.primary.headers;
+    state.previewPage = 0;
     const numeric = detectNumericColumns(headers, state.primary.rows);
     const defaultX = headers.find((h) => !numeric.includes(h)) || headers[0] || '';
     populateSelect(xAxisEl, headers, 'Select a column', defaultX);
@@ -650,11 +676,11 @@
         borderColor: color,
         backgroundColor: isRadar || isArea ? hexToRgba(color, 0.2) : hexToRgba(color, 0.72),
         borderWidth: type === 'bar' ? 0 : 2.5,
-        pointRadius: labels.length <= 40 ? 3 : 0,
+        pointRadius: showPointsToggle && !showPointsToggle.checked ? 0 : (labels.length <= 40 ? 3 : 0),
         pointHoverRadius: 5,
         pointBackgroundColor: color,
         pointBorderColor: theme.surface,
-        tension: type === 'line' || isArea || isRadar ? 0.34 : 0,
+        tension: type === 'line' || isArea || isRadar ? Number(lineSmoothness?.value || 0) : 0,
         fill: isArea || isRadar,
         borderRadius: type === 'bar' ? 7 : 0,
         maxBarThickness: 42,
@@ -765,15 +791,17 @@
                     maxTicksLimit: 12,
                     font: { family: "'IBM Plex Mono', monospace", size: 11 },
                   },
-                  grid: { color: theme.grid, drawBorder: false },
+                  grid: { color: showGridToggle && !showGridToggle.checked ? 'transparent' : theme.grid, drawBorder: false },
                   border: { display: false },
                   title: (customXAxisTitle && customXAxisTitle.value.trim()) || built.isScatter ? { display: true, text: (customXAxisTitle && customXAxisTitle.value.trim()) || xKey, color: theme.ink } : undefined,
                 },
                 y: {
                   ticks: { color: theme.muted, font: { family: "'IBM Plex Mono', monospace", size: 11 } },
-                  grid: { color: theme.grid, drawBorder: false },
+                  grid: { color: showGridToggle && !showGridToggle.checked ? 'transparent' : theme.grid, drawBorder: false },
                   border: { display: false },
-                  beginAtZero: type === 'bar' || type === 'area',
+                  beginAtZero: Boolean(startAtZeroToggle && startAtZeroToggle.checked) || type === 'bar' || type === 'area',
+                  min: yAxisMin && yAxisMin.value !== '' ? Number(yAxisMin.value) : undefined,
+                  max: yAxisMax && yAxisMax.value !== '' ? Number(yAxisMax.value) : undefined,
                   title: (customYAxisTitle && customYAxisTitle.value.trim()) || built.isScatter ? { display: true, text: (customYAxisTitle && customYAxisTitle.value.trim()) || 'Values', color: theme.ink } : undefined,
                 },
               },
@@ -1413,14 +1441,19 @@
       exportCanvasPng(compareMode ? state.compareChart : state.chart, compareMode ? 'grafi-comparison.png' : 'grafi-chart.png');
     });
 
-    [customChartTitle, customXAxisTitle, customYAxisTitle, showLegendToggle].forEach((control) => {
+    [customChartTitle, customXAxisTitle, customYAxisTitle, showLegendToggle, yAxisMin, yAxisMax, startAtZeroToggle, showGridToggle, showPointsToggle, lineSmoothness].forEach((control) => {
       control.addEventListener('change', () => {
         if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
       });
-      if (control !== showLegendToggle) control.addEventListener('input', () => {
+      if (control !== showLegendToggle && control !== startAtZeroToggle && control !== showGridToggle && control !== showPointsToggle) control.addEventListener('input', () => {
         if (hasPrimary() && xAxisEl.value && getSelectedYKeys().length) renderGenerateChart();
       });
     });
+
+    lineSmoothness.addEventListener('input', () => { lineSmoothnessValue.value = lineSmoothness.value; lineSmoothnessValue.textContent = lineSmoothness.value; });
+    previewFilterInput.addEventListener('input', () => { state.previewPage = 0; });
+    previewPreviousBtn.addEventListener('click', () => { if (state.previewPage > 0) { state.previewPage--; renderTable(state.primary.headers, state.primary.rows, previewFilterInput.value); } });
+    previewNextBtn.addEventListener('click', () => { state.previewPage++; renderTable(state.primary.headers, state.primary.rows, previewFilterInput.value); });
 
     loadSamplePrimaryBtn.addEventListener('click', loadSamplePrimary);
     resetBtn.addEventListener('click', resetAll);

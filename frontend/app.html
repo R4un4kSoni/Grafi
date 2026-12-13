@@ -220,6 +220,16 @@
                   <input class="field-input" id="customYAxisTitle" type="text" placeholder="Y-axis title" aria-label="Y-axis title" />
                 </div>
                 <label class="legend-toggle"><input id="showLegendToggle" type="checkbox" checked /> Show legend</label>
+                <div class="advanced-axis-fields">
+                  <label class="advanced-control-label">Y-axis minimum<input class="field-input" id="yAxisMin" type="number" step="any" placeholder="Auto" /></label>
+                  <label class="advanced-control-label">Y-axis maximum<input class="field-input" id="yAxisMax" type="number" step="any" placeholder="Auto" /></label>
+                </div>
+                <label class="legend-toggle"><input id="startAtZeroToggle" type="checkbox" /> Start Y-axis at zero</label>
+                <label class="legend-toggle"><input id="showGridToggle" type="checkbox" checked /> Show grid lines</label>
+                <label class="legend-toggle"><input id="showPointsToggle" type="checkbox" checked /> Show line points</label>
+                <label class="advanced-control-label" for="lineSmoothness">Line smoothing <output id="lineSmoothnessValue">0.3</output>
+                  <input class="field-input" id="lineSmoothness" type="range" min="0" max="0.6" value="0.3" step="0.1" />
+                </label>
               </div>
 
               <div class="field">
@@ -305,6 +315,14 @@
                     <thead id="tableHead"></thead>
                     <tbody id="tableBody"></tbody>
                   </table>
+                </div>
+                <div class="preview-pagination" id="previewPagination" hidden>
+                  <span id="previewRowsInfo" aria-live="polite">No rows</span>
+                  <div class="preview-page-actions">
+                    <button class="btn btn-secondary btn-sm" id="previewPreviousBtn" type="button" disabled>Previous</button>
+                    <span id="previewPageInfo">Page 1 of 1</span>
+                    <button class="btn btn-secondary btn-sm" id="previewNextBtn" type="button" disabled>Next</button>
+                  </div>
                 </div>
               </div>
 

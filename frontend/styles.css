@@ -2119,7 +2119,7 @@ main,
 .about-brand-card {
   position: relative;
   padding: 38px 30px;
-  border: 1px solid var(--line);
+  /* border: 1px solid var(--line); */
   border-radius: var(--radius-lg);
   background:
     radial-gradient(ellipse 90% 70% at 50% 0%, rgba(24, 106, 101, 0.07), transparent 66%),
@@ -2132,7 +2132,7 @@ main,
   width: 96px;
   height: 96px;
   margin: 0 auto 20px;
-  border: 1px solid var(--line-strong);
+  /* border: 1px solid var(--line-strong); */
   border-radius: 10px;
   object-fit: cover;
   box-shadow: 0 10px 24px rgba(55, 47, 31, 0.16);
@@ -2198,7 +2198,7 @@ main,
   display: flex;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
+  /* border: 1px solid var(--line); */
   border-radius: var(--radius-sm);
   background: var(--paper-white);
 }
@@ -5368,4 +5368,153 @@ body.app-page:not(.workspace-preview-mode) .workspace-view-toolbar { margin-bott
   .app-page.workspace-preview-mode .workspace-grid > section .chart-card { height: calc(100dvh - 138px); min-height: 320px; padding: 10px; border-radius: 14px; }
   .workspace-chip, .workspace-edit-btn { min-height: 34px; padding: 0 13px; }
   .advanced-axis-fields { grid-template-columns: 1fr; }
+}
+
+
+/* Paper-sheet edit workspace and roomier CSV inspection. */
+body.app-page:not(.workspace-preview-mode) .workspace-head {
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-white);
+  box-shadow: var(--shadow-sm);
+}
+body.app-page:not(.workspace-preview-mode) .workspace-toolbar {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+}
+body.app-page:not(.workspace-preview-mode) .upload-card,
+body.app-page:not(.workspace-preview-mode) .panel,
+body.app-page:not(.workspace-preview-mode) .chart-card,
+body.app-page:not(.workspace-preview-mode) .summary-card,
+body.app-page:not(.workspace-preview-mode) .ws-tabs-panel {
+  border-color: var(--line-strong);
+  background-color: var(--paper-white);
+  box-shadow: var(--shadow-sm);
+}
+body.app-page:not(.workspace-preview-mode) .panel { padding: 22px; }
+body.app-page:not(.workspace-preview-mode) .workspace-grid {
+  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  gap: 16px;
+}
+body.app-page:not(.workspace-preview-mode) .workspace-grid > section > .chart-card {
+  height: clamp(390px, 46vh, 580px);
+}
+body.app-page:not(.workspace-preview-mode) .ws-tabs-panel {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+body.app-page:not(.workspace-preview-mode) .table-wrap {
+  height: min(64vh, 680px);
+  min-height: 440px;
+  max-height: 680px;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+body.app-page:not(.workspace-preview-mode) .data-table { font-size: 13px; }
+body.app-page:not(.workspace-preview-mode) .data-table thead th {
+  padding: 12px 14px;
+  background: var(--paper-3);
+  font-size: 10px;
+}
+body.app-page:not(.workspace-preview-mode) .data-table tbody td {
+  padding: 10px 14px;
+  border-bottom-color: var(--line);
+}
+.preview-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 2px 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.preview-pagination[hidden] { display: none !important; }
+.preview-page-actions { display: flex; align-items: center; gap: 10px; }
+.preview-page-actions .btn { min-height: 32px; }
+.advanced-control-label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.advanced-control-label output {
+  float: right;
+  color: var(--accent-deep);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+input[type="range"].field-input { padding: 0; accent-color: var(--accent); }
+@media (max-width: 980px) {
+  body.app-page:not(.workspace-preview-mode) .workspace-grid { grid-template-columns: 1fr; }
+  body.app-page:not(.workspace-preview-mode) .workspace-grid > section > .chart-card { height: 420px; }
+}
+@media (max-width: 600px) {
+  body.app-page:not(.workspace-preview-mode) .workspace-head { padding: 16px; }
+  body.app-page:not(.workspace-preview-mode) .panel { padding: 16px; }
+  body.app-page:not(.workspace-preview-mode) .table-wrap { height: 60vh; min-height: 340px; }
+  .preview-pagination { align-items: flex-start; flex-direction: column; }
+  .preview-page-actions { width: 100%; justify-content: space-between; }
+}
+
+
+/* Type on the chart-story headline as it scrolls into view. */
+#chart-story-title em.is-typing-watched {
+  display: inline-block;
+  width: 0;
+  max-width: fit-content;
+  overflow: hidden;
+  border-right: 2px solid transparent;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+#chart-story-title em.is-typing {
+  border-right-color: currentColor;
+  width: 0;
+  max-width: fit-content;
+  overflow: hidden;
+  animation: grafi-type-on 1.15s steps(11, end) 120ms forwards,
+             grafi-caret 700ms steps(1, end) 120ms 4;
+}
+@keyframes grafi-type-on {
+  from { width: 0; }
+  to { width: 6.2em; }
+}
+@keyframes grafi-caret {
+  50% { border-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chart-story-title em.is-typing-watched { width: auto; border: 0; overflow: visible; animation: none; }
+}
+
+
+/* Reveal the footer as the visitor reaches it. */
+html.footer-reveal-enabled #siteFooter {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 1.35s ease, transform 1.35s cubic-bezier(.2, .7, .3, 1);
+}
+html.footer-reveal-enabled #siteFooter.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+#siteFooter .footer-brand-col .footer-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 14px rgba(24, 30, 27, .14);
+}
+#siteFooter .footer-brand-col .brand-name { font-size: 22px; }
+#siteFooter .footer-brand-col .brand-sub { font-size: 9px; }
+@media (prefers-reduced-motion: reduce) {
+  html.footer-reveal-enabled #siteFooter { opacity: 1; transform: none; transition: none; }
 }
